@@ -416,7 +416,7 @@ let _uidN = 0;
 const uid = p => p + Date.now().toString(36) + (_uidN++).toString(36) + Math.random().toString(36).slice(2, 5);
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 const pctTxt = n => (Math.round(n * 10) / 10).toLocaleString('es-UY') + '%';
-const margenCls = m => !m ? 'muted' : m >= 50 ? 'c-ok' : m >= 35 ? 'c-pe' : 'c-li';
+const margenCls = m => !m ? 'muted' : m >= 40 ? 'c-ok' : m >= 25 ? 'c-pe' : 'c-li';
 function descargar(contenido, nombre, tipo) {
   const blob = new Blob([contenido], { type: tipo });
   const url = URL.createObjectURL(blob);
@@ -610,6 +610,17 @@ const BORRADAS = new Set(); // compras eliminadas en esta sesión
 const PRIV_L = ['precioImp', 'precioReal', 'precioCompra'];
 const unidadesDe = mo => Object.values(mo.talles || {}).reduce((n, q) => n + (+q || 0), 0);
 const unidadesLinea = l => (l.modelos || []).reduce((n, mo) => n + unidadesDe(mo), 0);
+const sumaQ = o => Object.values(o || {}).reduce((n, q) => n + (+q || 0), 0);
+/** Lo de una compra que va en la parte pública además de lo básico: recepción en tandas (1/12). */
+const extrasPub = raw => ({ ...(raw.abierta ? { abierta: true } : {}), ...(raw.cerrada ? { cerrada: raw.cerrada } : {}), ...(Array.isArray(raw.tandas) ? { tandas: raw.tandas } : {}) });
+/** Lo que llegó de una línea, contando la tanda que se está cargando. */
+const llegadasLinea = l => unidadesLinea(l) + (l.modelos || []).reduce((n, mo) => n + sumaQ(mo.tanda), 0);
+/** Unidades que todavía faltan llegar de una línea. */
+const faltaLinea = l => Math.max(0, (+l.qty || 0) - llegadasLinea(l) - (+l.reint || 0));
+/** Importación "Recibida en parte": ya entró algo y todavía falta (hasta que llegue todo o se cierre). */
+const compraAbierta = c => !!(c && c.tipo !== 'local' && c.estado === 'recibida' && c.abierta && !c.cerrada);
+/** Precio sugerido para algo sin precio: costo ÷ 0,6 (margen mínimo 40 %), redondeado hacia arriba a los 10 pesos. */
+const precioSugerido = costo => costo > 0 ? Math.ceil(costo / 0.6 / 10) * 10 : 0;
 function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? (l.sugerido || l.descripcion) : '', categoria: (l && l.cat) || 'Remera', tipoTalle: (l && l.tt) || 'letras', talles: {}, precioVenta: 0, repos: false }, extra || {}); }
 
 /** Compra del formato anterior (artículos con código de stock) → líneas con un modelo de talle único. */
@@ -627,10 +638,10 @@ function desdeArticulos(c) {
 }
 function partir(c) {
   const pub = { v: 3 };
-  ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
+  ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida', 'abierta', 'cerrada', 'tandas'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
   pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', qty: +l.qty || 0, reint: +l.reint || 0,
     ...(l.sugerido ? { sugerido: l.sugerido } : {}), ...(l.cat ? { cat: l.cat } : {}), ...(l.tt ? { tt: l.tt } : {}), ...(l.mid ? { mid: l.mid } : {}),
-    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', categoria: mo.categoria || 'Otro', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos })) }));
+    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', categoria: mo.categoria || 'Otro', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(sumaQ(mo.tanda) ? { tanda: mo.tanda } : {}) })) }));
   const priv = { blue: num(c.blue), uyu: num(c.uyu), costoImp: num(c.costoImp), l: {} };
   c.lineas.forEach(l => { const o = {}; PRIV_L.forEach(k => { if (num(l[k])) o[k] = num(l[k]); }); priv.l[l.lid] = o; });
   return { pub, priv };
@@ -646,7 +657,7 @@ async function sellar(c, key) {
 }
 /** Lo que se puede mostrar de una compra que no abre con este código (sin precios). */
 function estructuraBloqueada(raw) {
-  const c = raw.v === 3 ? { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida, lineas: JSON.parse(JSON.stringify(raw.lineas || [])) }
+  const c = raw.v === 3 ? { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida, ...extrasPub(raw), lineas: JSON.parse(JSON.stringify(raw.lineas || [])) }
     : desdeArticulos(raw);
   return Object.assign(c, { _bloqueada: true, _raw: raw });
 }
@@ -657,7 +668,7 @@ async function abrir(raw, key) {
     const priv = await descifrar(raw.priv, key);
     let c;
     if (raw.v === 3) {
-      c = { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida,
+      c = { id: String(raw.id), tipo: raw.tipo, estado: raw.estado || 'recibida', nombre: raw.nombre, fecha: raw.fecha, creado: raw.creado, recibida: raw.recibida, ...extrasPub(raw),
         blue: num(priv.blue), uyu: num(priv.uyu), costoImp: num(priv.costoImp),
         lineas: (raw.lineas || []).map(l => Object.assign(JSON.parse(JSON.stringify(l)), (priv.l || {})[l.lid] || {})) };
     } else {
@@ -732,21 +743,27 @@ const compraById = id => COMPRAS.find(c => c.id === id);
 const lineaDe = (c, lid) => c && c.lineas.find(l => l.lid === lid);
 
 // ── Cálculos ──
-// Importación: costo = precio real / blue × dólar + (gasto de importación + lo pagado por lo que no llegó) repartido entre lo recibido.
+// Importación (1/12): costo de CADA prenda = precio real ÷ blue × dólar × (1 + % de gastos).
+// % de gastos = gasto de importación ÷ valor de lo pedido: lo que no está cargado NO se le suma a lo que sí.
+// Al cerrar la compra (o en las recibidas antes del 1/12, que no tienen tandas) el % pasa a ser el real:
+// (gasto + lo pagado por lo que no llegó y no se reintegró) ÷ valor de lo que llegó. Así se recalculan todas sus prendas, también las vendidas.
 function calcCompra(c, comoRecibida) {
   const imp = c.tipo !== 'local', blue = num(c.blue), uyu = num(c.uyu), recib = comoRecibida || c.estado !== 'pedida';
-  const t = { pedU: 0, recU: 0, faltU: 0, faltUYU: 0, arsReal: 0, costo: 0, venta: 0, costoConVenta: 0 };
+  const cerrada = imp && c.estado === 'recibida' && !compraAbierta(c);
+  const t = { pedU: 0, recU: 0, faltU: 0, faltUYU: 0, arsReal: 0, costo: 0, venta: 0, costoConVenta: 0, valPed: 0, valRec: 0 };
   for (const l of c.lineas) {
     l._rec = unidadesLinea(l);
     l._base = imp ? (blue > 0 && uyu > 0 ? num(l.precioReal) / blue * uyu : 0) : num(l.precioCompra);
     l._falt = imp && recib ? Math.max(0, (+l.qty || 0) - l._rec - (+l.reint || 0)) : 0;
     t.pedU += +l.qty || 0; t.recU += l._rec; t.faltU += l._falt; t.faltUYU += l._falt * l._base; t.arsReal += num(l.precioReal) * (+l.qty || 0);
+    t.valPed += l._base * Math.max(0, (+l.qty || 0) - (+l.reint || 0)); t.valRec += l._base * l._rec;
   }
-  const unidades = imp ? (recib ? t.recU : t.pedU) : t.recU;
-  const prop = imp && unidades ? (num(c.costoImp) + t.faltUYU) / unidades : 0;
+  const pct = !imp ? 0 : cerrada ? (t.valRec > 0 ? (num(c.costoImp) + t.faltUYU) / t.valRec : 0) : (t.valPed > 0 ? num(c.costoImp) / t.valPed : 0);
+  t.pctGasto = pct * 100; t.cerrada = cerrada;
   for (const l of c.lineas) {
-    l._costo = l._base ? l._base + prop : 0;
-    l._min = l._costo ? l._costo / 0.5 : 0; // mínimo = 50% de ganancia sobre la venta (costo × 2)
+    l._costo = l._base ? l._base * (1 + pct) : 0;
+    l._min = l._costo ? l._costo / 0.6 : 0; // mínimo = 40% de ganancia sobre la venta
+    l._sug = precioSugerido(l._costo);
     const u = imp && !recib ? (+l.qty || 0) : l._rec;
     t.costo += u * l._costo;
     for (const mo of l.modelos || []) {
@@ -756,19 +773,19 @@ function calcCompra(c, comoRecibida) {
     }
   }
   t.usd = blue > 0 ? t.arsReal / blue : 0;
-  t.pctImp = t.usd > 0 && uyu > 0 ? (num(c.costoImp) / uyu) / t.usd * 100 : 0;
-  t.pctReal = t.usd > 0 && uyu > 0 ? ((num(c.costoImp) + t.faltUYU) / uyu) / t.usd * 100 : 0;
+  t.pctImp = t.valPed > 0 ? num(c.costoImp) / t.valPed * 100 : 0;
+  t.pctReal = t.valRec > 0 ? (num(c.costoImp) + t.faltUYU) / t.valRec * 100 : 0;
   t.ganancia = t.venta - t.costoConVenta;
   c._t = t;
   return t;
 }
 /** stockId → costo unitario de la compra recibida más reciente que trajo ese modelo. */
 function mapaCostos() {
-  const m = new Map();
+  const m = new Map(); m.provisorio = new Map();   // stockId → nombre de la importación "Recibida en parte"
   [...COMPRAS].reverse().forEach(c => {
     if (c._bloqueada || c.estado === 'pedida') return;
-    calcCompra(c);
-    c.lineas.forEach(l => { if (!(l._costo > 0)) return; (l.modelos || []).forEach(mo => { if (mo.mid) variantesDe(mo.mid).forEach(s => m.set(s.id, l._costo)); }); });
+    calcCompra(c); const ab = compraAbierta(c);
+    c.lineas.forEach(l => { if (!(l._costo > 0)) return; (l.modelos || []).forEach(mo => { if (mo.mid) variantesDe(mo.mid).forEach(s => { m.set(s.id, l._costo); if (ab) m.provisorio.set(s.id, c.nombre); else m.provisorio.delete(s.id); }); }); });
   });
   return m;
 }
@@ -1033,15 +1050,15 @@ function previewImp() {
   const d = BOR.imp, g = k => num($('#ai-' + k).value);
   const blue = num(d.blue), uyu = num(d.uyu), preal = g('preal'), qty = Math.max(1, g('qty'));
   if (!blue || !uyu || !preal) { $('#ai-prev').innerHTML = preal ? '<div class="prev muted">Cargá el dólar blue y el dólar en pesos para ver el costo.</div>' : ''; return; }
-  const tu = d.lineas.reduce((s, l) => s + (+l.qty || 0), 0) + qty;
-  const cf = preal / blue * uyu + (tu ? num(d.costoImp) / tu : 0);
-  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo (50%): <b class="c-pe">${fmt(cf / 0.5)}</b></span><span class="muted">El costo final se ajusta al recibir (faltantes).</span></div>`;
+  const base = preal / blue * uyu, val = d.lineas.reduce((s, l) => s + num(l.precioReal) / blue * uyu * (+l.qty || 0), 0) + base * qty;
+  const cf = base * (1 + (val ? num(d.costoImp) / val : 0));
+  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo (40%): <b class="c-pe">${fmt(cf / 0.6)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(cf))}</b></span></div>`;
 }
 function previewLocal() {
   const pc = num($('#al-pcomp').value), pv = num($('#al-pv').value);
   if (!pc) { $('#al-prev').innerHTML = ''; return; }
   const m = pv > 0 ? (pv - pc) / pv * 100 : 0;
-  $('#al-prev').innerHTML = `<div class="prev"><span>Precio mínimo (50%): <b class="c-pe">${fmt(pc / 0.5)}</b></span>${pv ? `<span>Margen: <b class="${margenCls(m)}">${pctTxt(m)}</b></span>` : ''}</div>`;
+  $('#al-prev').innerHTML = `<div class="prev"><span>Precio mínimo (40%): <b class="c-pe">${fmt(pc / 0.6)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(pc))}</b></span>${pv ? `<span>Margen: <b class="${margenCls(m)}">${pctTxt(m)}</b></span>` : ''}</div>`;
 }
 function agregarLineaImp() {
   const g = k => $('#ai-' + k).value.trim(), err = m => { $('#ai-err').textContent = m || ''; };
@@ -1077,11 +1094,11 @@ function tablaLineasImp(c, ctx) {
     const falt = recib && l._falt ? `<span class="chip li">faltan ${l._falt}</span>${!bloq ? ` <button class="b sm" data-act="lnLlego" ${a}>↩️ Llegó</button> <button class="b sm" data-act="lnReint" ${a}>💸 Reintegrado</button>` : ''}` : recib ? '<span class="chip ok">completa</span>' : '';
     const precios = bloq ? '<td data-l="Costos" class="n muted">🔒</td>' : `<td data-l="P. imp ARS">${inNum('in-sm', 'pi-' + id, 'lnPrecio', a + ' data-f="precioImp"', l.precioImp, '$ imp.')}</td>
       <td data-l="P. real ARS">${inNum('in-sm', 'pr-' + id, 'lnPrecio', a + ' data-f="precioReal"', l.precioReal, '$ real')}</td>
-      <td data-l="Costo UYU" class="n c-ok">${fmtD(l._costo)}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>${pvPrevio ? (() => { const pm = l.mid && modeloById(l.mid), pv = pm ? num(pm.precioVenta) : 0, bajo = pv && l._min && pv < l._min; return `<td data-l="P. venta">${inNum('in-sm' + (bajo ? ' c-pe' : ''), 'lp-' + id, 'lnPv', a, pv, '$ venta', bajo ? ' title="Debajo del mínimo"' : '')}</td>`; })() : ''}`;
+      <td data-l="Costo UYU" class="n c-ok">${fmtD(l._costo)}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>${pvPrevio ? (() => { const pm = l.mid && modeloById(l.mid), pv = pm ? num(pm.precioVenta) : 0, bajo = pv && l._min && pv < l._min; return `<td data-l="P. venta">${inNum('in-sm' + (bajo ? ' c-pe' : ''), 'lp-' + id, 'lnPv', a, pv, l._sug ? 'sug. ' + l._sug : '$ venta', bajo ? ' title="Debajo del mínimo"' : '')}</td>`; })() : ''}`;
     const modelos = recib ? (l.modelos || []).map(mo => {
       const m = mo.mid && modeloById(mo.mid);
       return `<tr class="sub"><td data-l="" class="full" colspan="3"><span class="cod">${m ? m.num : '?'}</span> ${esc(m ? m.nombre : mo.nombre)} <span class="muted small">· ${esc(tallesTxt(mo))}</span></td>
-        <td data-l="P. venta" colspan="${bloq ? 1 : 2}">${inNum('in-sm', 'pv-' + id + '-' + esc(mo.k), 'moPv', ATTR(ctx, c, l, mo), mo.precioVenta, '$ venta', bloq ? ' disabled' : '')}</td>
+        <td data-l="P. venta" colspan="${bloq ? 1 : 2}">${inNum('in-sm', 'pv-' + id + '-' + esc(mo.k), 'moPv', ATTR(ctx, c, l, mo), mo.precioVenta, l._sug ? 'sug. ' + l._sug : '$ venta', bloq ? ' disabled' : '')}</td>
         <td data-l="Margen" class="n ${margenCls(mo._margen)}" colspan="${bloq ? 1 : 2}">${mo._margen ? pctTxt(mo._margen) : '—'}</td><td></td></tr>`;
     }).join('') : '';
     return `<tr class="ln">
@@ -1106,7 +1123,7 @@ function tablaLocal(c, ctx) {
       <td data-l="Talles" class="small">${esc(tallesTxt(mo))}</td>
       <td data-l="Unid." class="n">${unidadesDe(mo)}</td>
       ${bloq ? '<td data-l="Costos" class="n muted">🔒</td>' : `<td data-l="Compra UYU">${inNum('in-sm', 'pc-' + id, 'lnPrecio', a + ' data-f="precioCompra"', l.precioCompra, '$ compra')}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>`}
-      <td data-l="P. venta">${inNum('in-sm', 'pv-' + id, 'moPv', ATTR(ctx, c, l, mo), mo.precioVenta, '$ venta', bloq ? ' disabled' : '')}</td>
+      <td data-l="P. venta">${inNum('in-sm', 'pv-' + id, 'moPv', ATTR(ctx, c, l, mo), mo.precioVenta, l._sug ? 'sug. ' + l._sug : '$ venta', bloq ? ' disabled' : '')}</td>
       <td data-l="Margen" class="n ${margenCls(mo._margen)}">${mo._margen ? pctTxt(mo._margen) : '—'}</td>
       <td data-l="" class="fin">${ctx === 'h' ? '' : `<button class="b sm dan" data-act="delLinea" ${a} title="Quitar">✕</button>`}</td>
     </tr>`;
@@ -1119,12 +1136,12 @@ function tilesCompra(c) {
     ? [['Unidades', t.recU, ''], ['Costo total UYU', fmtD(t.costo), 'c-pe'], ['Venta estimada', fmtD(t.venta), 'c-ok'], ['Ganancia estimada', t.venta ? fmt(t.ganancia) : '—', 'c-ok']]
     : [['Total ARS real', t.arsReal ? '$' + Math.round(t.arsReal).toLocaleString('es-UY') : '—', ''], ['Total USD real', t.usd ? 'U$S ' + Math.round(t.usd).toLocaleString('es-UY') : '—', 'c-bl'],
       [recib ? 'Recibidas / pedidas' : 'Unidades pedidas', recib ? `${t.recU} / ${t.pedU}` : t.pedU, ''],
-      ...(recib ? [['Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok']] : []),
+      ...(recib ? [compraAbierta(c) ? ['Faltan llegar', t.faltU ? `${t.faltU} u.` : '0', t.faltU ? 'c-pe' : 'c-ok', 'no se cargan en el costo'] : ['Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok']] : []),
       ['Costo total UYU', fmtD(t.costo), 'c-pe'],
       ...(recib ? [['Venta estimada', fmtD(t.venta), 'c-ok'], ['Ganancia estimada', t.venta ? fmt(t.ganancia) : '—', 'c-ok']] : []),
-      ['% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu'],
-      ...(recib && t.faltU ? [['% real con faltantes', pctTxt(t.pctReal), 'c-li']] : [])];
-  return `<div class="tiles mt">${T.map(([l, v, cl]) => tile(l, v, cl)).join('')}</div>`;
+      ['% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu', 'gasto ÷ lo pedido'],
+      ...(recib ? [['% aplicado al costo', t.pctGasto ? pctTxt(t.pctGasto) : '—', compraAbierta(c) ? 'c-pe' : t.faltU ? 'c-li' : 'c-gu', compraAbierta(c) ? 'provisorio: falta que llegue' : t.faltU ? 'cerrada: incluye lo que no llegó' : 'definitivo']] : [])];
+  return `<div class="tiles mt">${T.map(([l, v, cl, sub]) => tile(l, v, cl, sub)).join('')}</div>`;
 }
 function renderImp() {
   const d = BOR.imp; d.tipo = 'importacion'; d.estado = 'pedida'; calcCompra(d);
@@ -1349,11 +1366,11 @@ function renderHist() {
   if (!COMPRAS.length) { $('#h-lista').innerHTML = '<div class="empty">Sin compras ni importaciones guardadas.<br>Cargalas en Importación o Compra local.</div>'; return; }
   const card = c => {
     const t = calcCompra(c), recib = c.estado === 'recibida';
-    const est = c.tipo === 'local' ? '' : recib ? '<span class="chip ok">📥 Recibida</span>' : '<span class="chip pe">📤 Pedida</span>';
+    const est = c.tipo === 'local' ? '' : compraAbierta(c) ? '<span class="chip pe">📦 Recibida en parte</span>' : recib ? '<span class="chip ok">📥 Recibida</span>' : '<span class="chip pe">📤 Pedida</span>';
     return `<div class="ic${UI.histSel === c.id ? ' on' : ''}" data-act="histSel" data-cid="${esc(c.id)}">
       <div class="row"><span class="t grow">${esc(c.nombre)}</span><span class="mono small muted">${fechaUY(c.fecha)}</span></div>
       <div class="s">${est}<span>${c.lineas.length} ${c.tipo === 'local' ? 'prendas' : 'líneas'} · ${recib ? t.recU : t.pedU} unidades</span>
-        ${recib && t.faltU ? `<span class="chip li">⚠️ ${t.faltU} faltante${t.faltU > 1 ? 's' : ''}</span>` : ''}
+        ${recib && t.faltU ? `<span class="chip li">${compraAbierta(c) ? `⏳ faltan llegar ${t.faltU}` : `⚠️ ${t.faltU} faltante${t.faltU > 1 ? 's' : ''}`}</span>` : ''}
         ${c._bloqueada ? '<span class="chip">🔒 otro código</span>' : c.tipo === 'local' ? `<span class="c-gu">${fmt(t.costo)} UYU</span>` : `<span class="c-bl">${t.usd ? 'U$S ' + Math.round(t.usd).toLocaleString('es-UY') + ' real' : 'sin dólar'}</span>`}</div>
     </div>${UI.histSel === c.id ? (UI.recibir === c.id ? recepcionHTML(c) : detalleCompra(c)) : ''}`;
   };
@@ -1385,6 +1402,9 @@ function detalleCompra(c) {
   return `<div class="card" style="margin-top:-2px">
     ${edit || info}
     ${ped && !c._bloqueada ? `<button class="b ok lg blk mt" data-act="rcAbrir" data-cid="${id}">📥 Recibir mercadería</button>` : ''}
+    ${compraAbierta(c) && !c._bloqueada ? `<div class="alert pe mt" style="font-weight:500">📦 <b>Recibida en parte.</b> Llegaron <b>${c._t.recU}</b> de <b>${c._t.pedU}</b> · faltan <b>${c._t.faltU}</b>${(c.tandas || []).length ? ` · ${c.tandas.length} tanda(s)` : ''}. Los costos son provisorios (el gasto se reparte sobre lo pedido) hasta que llegue todo o la cierres.</div>
+    <div class="row mt"><button class="b ok" data-act="rcAbrir" data-cid="${id}">📦 Recibir otra tanda</button><span class="grow"></span><button class="b dan sm" data-act="cpCerrar" data-cid="${id}">🔒 No llega más, cerrar</button></div>`
+      : c.cerrada && c.cerrada.fecha ? `<div class="small muted mt">🔒 Cerrada el ${fechaUY(c.cerrada.fecha)}${c.cerrada.faltantes ? ` · no llegaron ${c.cerrada.faltantes}` : ' · llegó completa'}</div>` : ''}
     <div class="row mt mb">
       ${imp ? `<button class="b sm" data-act="csvImportador" data-src="${id}" title="PDF para mandarle al importador (sin costos internos)">📄 PDF importador</button>` : ''}
       ${!c._bloqueada ? `<button class="b sm" data-act="csvInterna" data-src="${id}">📊 Interna</button><button class="b sm" data-act="cabEdit" data-cid="${id}">✏️ Editar datos</button>` : ''}
@@ -1397,39 +1417,49 @@ function detalleCompra(c) {
     ${add}
   </div>`;
 }
-/** Pantalla de recepción: cada línea pedida se abre en modelos (colores) con sus talles. */
+/** Pantalla de recepción: cada línea pedida se abre en modelos (colores) con sus talles.
+ *  En una compra "Recibida en parte" es otra tanda: se carga en mo.tanda solo lo que llegó ahora. */
 function recepcionHTML(c) {
-  c.lineas.forEach(l => { if (!l.modelos.length) l.modelos.push(modeloVacio(l, premodelo(l))); });
+  const tanda = c.estado === 'recibida';
+  c.lineas.forEach(l => { if (!l.modelos.length && (!tanda || faltaLinea(l))) l.modelos.push(modeloVacio(l, premodelo(l))); });
   const t = calcCompra(c, true), id = esc(c.id);
+  const campo = mo => (tanda ? mo.tanda : mo.talles) || {};
   const lineas = c.lineas.map(l => {
-    const rec = unidadesLinea(l), falt = Math.max(0, (+l.qty || 0) - rec - (+l.reint || 0));
+    const rec = llegadasLinea(l), ahora = tanda ? l.modelos.reduce((n, mo) => n + sumaQ(mo.tanda), 0) : 0, falt = faltaLinea(l);
+    const cab = `<div class="row"><b class="grow">${esc(l.descripcion)}</b><span class="small">pedidas <b>${l.qty}</b> · ${tanda ? `llegaron <b>${rec - ahora}</b>${ahora ? ` <span class="c-ok">+${ahora} ahora</span>` : ''}` : `recibidas <b>${rec}</b>`}${falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">sobran ${rec - l.qty}</span>` : ' · <span class="c-ok">completa</span>'}</span></div>`;
+    if (tanda && !falt && !ahora) return `<div class="rc">${cab}</div>`;
     return `<div class="rc">
-      <div class="row"><b class="grow">${esc(l.descripcion)}</b><span class="small">pedidas <b>${l.qty}</b> · recibidas <b>${rec}</b>${falt ? ` · <span class="c-li">faltan ${falt}</span>` : rec > l.qty ? ` · <span class="c-pe">sobran ${rec - l.qty}</span>` : ' · <span class="c-ok">completa</span>'}</span></div>
-      <div class="small muted">Costo por unidad: <b class="mono">${fmtD(l._costo)}</b> · mínimo ${fmtD(l._min)}</div>
+      ${cab}
+      <div class="small muted">Costo por unidad: <b class="mono">${fmtD(l._costo)}</b> · mínimo ${fmtD(l._min)}${l._sug ? ` · sugerido <b class="mono">${fmt(l._sug)}</b>` : ''}</div>
+      ${l._base ? `<div class="small muted" style="font-size:11.5px">precio real $${num(l.precioReal).toLocaleString('es-UY')} ARS → ${fmt(l._base)} + ${pctTxt(t.pctGasto || 0)} de gastos = <b>${fmt(l._costo)}</b> cada una</div>` : '<div class="small muted" style="font-size:11.5px">Falta el precio real o el dólar (✏️ Editar datos) para calcular el costo.</div>'}
       ${l.modelos.map(mo => {
         const a = ATTR('h', c, l, mo), ix = id + '-' + esc(mo.k), m = mo.mid && modeloById(mo.mid);
+        const fijo = tanda && unidadesDe(mo) > 0, dis = fijo ? ' disabled title="Ya llegó: se edita en Stock"' : '';
         return `<div class="rcm">
-          <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre con el color (ej: ${esc(l.descripcion)} blanca)">
-            <button class="b sm dan" data-act="rcDelMo" ${a} title="Quitar este color">✕</button></div>
-          ${m && m.porLlegar ? `<div class="mt"><span class="chip ok">📷 <b class="mono">${esc(numTxt(m))}</b> · ${fotosDe(m).length} foto(s)${m.publicado || listoWeb(m) ? ' · se publica al confirmar' : ''}</span></div>` : m ? `<div class="mt"><span class="chip ac">🔁 Reposición de <b class="mono">${esc(numTxt(m))}</b> · quedan ${totalModelo(m)}</span> <button class="b sm gh" data-act="rcSinRepos" ${a}>No es reposición</button></div>` : ''}
+          <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre con el color (ej: ${esc(l.descripcion)} blanca)"${dis}>
+            ${fijo ? '' : `<button class="b sm dan" data-act="rcDelMo" ${a} title="Quitar este color">✕</button>`}</div>
+          ${fijo ? '' : m && m.porLlegar ? `<div class="mt"><span class="chip ok">📷 <b class="mono">${esc(numTxt(m))}</b> · ${fotosDe(m).length} foto(s)${m.publicado || listoWeb(m) ? ' · se publica al confirmar' : ''}</span></div>` : m ? `<div class="mt"><span class="chip ac">🔁 Reposición de <b class="mono">${esc(numTxt(m))}</b> · quedan ${totalModelo(m)}</span> <button class="b sm gh" data-act="rcSinRepos" ${a}>No es reposición</button></div>` : ''}
           <div class="grid3 mt">
-            <div><label class="lb">Categoría</label><select id="rc-${ix}" data-chg="rcCat" ${a}>${optsCat(mo.categoria)}</select></div>
-            <div><label class="lb">Talles</label><select id="rt-${ix}" data-chg="rcTipo" ${a}>${optsTipo(mo.tipoTalle)}</select></div>
-            <div><label class="lb">Precio de venta</label>${inNum('', 'rp-' + ix, 'moPv', a, mo.precioVenta, '$ venta')}</div>
+            <div><label class="lb">Categoría</label><select id="rc-${ix}" data-chg="rcCat" ${a}${dis}>${optsCat(mo.categoria)}</select></div>
+            <div><label class="lb">Talles</label><select id="rt-${ix}" data-chg="rcTipo" ${a}${dis}>${optsTipo(mo.tipoTalle)}</select></div>
+            <div><label class="lb">Precio de venta${!num(mo.precioVenta) && l._sug ? ` <button type="button" class="b sm gh" style="padding:1px 6px" data-act="rcSug" ${a} data-v="${l._sug}">usar ${fmt(l._sug)}</button>` : ''}</label>${inNum('', 'rp-' + ix, 'moPv', a, mo.precioVenta, l._sug ? 'sugerido ' + l._sug : '$ venta')}</div>
           </div>
-          <div class="tg mt">${TALLES[mo.tipoTalle || 'unico'].map(tt => `<label class="tq"><span>${mo.tipoTalle === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${(mo.talles || {})[tt] || ''}" placeholder="0"></label>`).join('')}</div>
+          ${tanda ? '<div class="small muted mt">Cargá lo que llegó <b>en esta tanda</b> (abajo de cada talle, lo que ya había llegado).</div>' : ''}
+          <div class="tg mt">${TALLES[mo.tipoTalle || 'unico'].map(tt => `<label class="tq"><span>${mo.tipoTalle === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${campo(mo)[tt] || ''}" placeholder="0">${tanda ? `<small class="muted" style="font-weight:500">ya ${+(mo.talles || {})[tt] || 0}</small>` : ''}</label>`).join('')}</div>
           ${mo._margen ? `<div class="small mt">Margen: <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b></div>` : ''}
         </div>`;
       }).join('')}
       <button class="b sm mt" data-act="rcAddMo" ${ATTR('h', c, l)}>+ Otro color / modelo de esta línea</button>
     </div>`;
   }).join('');
+  const nAhora = tanda ? c.lineas.reduce((n, l) => n + l.modelos.reduce((k, mo) => k + sumaQ(mo.tanda), 0), 0) : t.recU;
   return `<div class="card" style="margin-top:-2px">
-    <div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Si vino en varios colores, tocá <b>+ Otro color</b>. Lo que no llegó queda como faltante y su costo se reparte entre lo recibido. Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>
+    ${tanda ? '<div class="alert ac" style="font-weight:500">📦 <b>Otra tanda.</b> Cargá solo lo que llegó ahora, por artículo y talle. Al confirmar entra al stock y salen las etiquetas de esta tanda. Lo que siga faltando queda pendiente de llegar.</div>'
+      : '<div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Si vino en varios colores, tocá <b>+ Otro color</b>. Lo que no llegó queda <b>pendiente de llegar</b> (después cargás otra tanda o cerrás la compra). Cada prenda lleva su propio costo: lo que falta no se le suma. Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>'}
     ${lineas}
     <div class="sec-t">Resumen</div>
-    <div class="tiles">${tile('Recibidas / pedidas', `${t.recU} / ${t.pedU}`)}${tile('Faltantes', t.faltU ? `${t.faltU} u. · ${fmt(t.faltUYU)}` : '0', t.faltU ? 'c-li' : 'c-ok')}${tile('% gasto de importación', t.pctImp ? pctTxt(t.pctImp) : '—', 'c-gu')}${tile('% real con faltantes', t.pctReal ? pctTxt(t.pctReal) : '—', t.faltU ? 'c-li' : 'c-gu')}${tile('Venta estimada', fmtD(t.venta), 'c-ok')}</div>
-    <button class="b ok lg blk mt" data-act="rcOk" data-cid="${id}">✓ Confirmar recepción (entra al stock)</button>
+    <div class="tiles">${tile(tanda ? 'En esta tanda' : 'Recibidas / pedidas', tanda ? nAhora : `${t.recU} / ${t.pedU}`)}${tile('Faltan llegar', t.faltU ? `${t.faltU} u.` : '0', t.faltU ? 'c-pe' : 'c-ok', t.faltU ? 'no se cargan en el costo' : '')}${tile('% gastos sobre cada prenda', t.pctGasto ? pctTxt(t.pctGasto) : '—', 'c-gu', 'gasto ÷ lo pedido')}${tile('Venta estimada', fmtD(t.venta), 'c-ok')}</div>
+    <button class="b ok lg blk mt" data-act="${tanda ? 'rcTandaOk' : 'rcOk'}" data-cid="${id}">${tanda ? '✓ Entrar esta tanda al stock' : '✓ Confirmar recepción (entra al stock)'}</button>
     <button class="b gh blk mt" data-act="rcCerrar" data-cid="${id}">Seguir después (queda guardado)</button>
   </div>`;
 }
@@ -1453,19 +1483,82 @@ async function confirmarRecepcion(cid) {
   if (sinNombre) return toast('Hay colores con unidades y sin nombre');
   const sinPv = c.lineas.reduce((n, l) => n + l.modelos.filter(mo => unidadesDe(mo) && !num(mo.precioVenta)).length, 0);
   if (sinPv) return toast(`${sinPv} modelo(s) sin precio de venta: completalo antes de confirmar (la etiqueta lleva el precio)`, 4500);
-  if (!confirm(`Confirmar recepción de "${c.nombre}":\n\n• Recibidas: ${t.recU} de ${t.pedU} unidades\n• Faltantes: ${t.faltU}${t.faltU ? ' (' + fmt(t.faltUYU) + ', se reparte en el costo)' : ''}${sinPv ? `\n• ${sinPv} modelo(s) sin precio de venta (la etiqueta sale sin precio)` : ''}\n\nLo recibido entra al stock. ¿Seguir?`)) return;
+  if (!confirm(`Confirmar recepción de "${c.nombre}":\n\n• Llegaron: ${t.recU} de ${t.pedU} unidades\n• Faltan: ${t.faltU}${t.faltU ? ' (quedan pendientes de llegar: la compra queda "Recibida en parte" y después cargás otra tanda o la cerrás)' : ''}${sinPv ? `\n• ${sinPv} modelo(s) sin precio de venta (la etiqueta sale sin precio)` : ''}\n\nLo recibido entra al stock. ¿Seguir?`)) return;
   c.lineas.forEach(l => { l.modelos = l.modelos.filter(mo => unidadesDe(mo) > 0); });
   const etq = entrarModelos(c, c.lineas);
   // Distrito: lo que ya tiene fotos, nombre y precio se publica solo en el catálogo
   const aPublicar = [...new Set(c.lineas.flatMap(l => l.modelos.map(mo => mo.mid)).filter(Boolean))].map(modeloById).filter(m => m && !m.publicado && listoWeb(m));
   if (aPublicar.length) mutStock(() => aPublicar.forEach(m => { m.publicado = true; marcarPublicado(m); }));
-  c.lineas.forEach(l => { delete l.mid; });
+  c.lineas.forEach(l => { if (unidadesLinea(l)) delete l.mid; });   // las que no llegaron guardan su modelo (fotos, nombre, precio) para la próxima tanda
   c.estado = 'recibida'; c.recibida = hoyISO();
+  c.tandas = [{ fecha: ahoraISO(), unidades: t.recU }];
+  if (c.lineas.some(faltaLinea)) c.abierta = true; else c.cerrada = { fecha: hoyISO(), faltantes: 0 };
   UI.recibir = null;
   await saveCompras();
   pintarDatalist();
   render();
-  abrirEtiquetas(etq, `✓ Recibida · ${t.recU} unidades entraron al stock${t.faltU ? ` · ⚠️ ${t.faltU} faltantes` : ''}${aPublicar.length ? ` · 🌐 ${aPublicar.length} publicado(s) en el catálogo` : ''}`);
+  abrirEtiquetas(etq, `✓ Recibida · ${t.recU} unidades entraron al stock${t.faltU ? ` · 📦 faltan llegar ${t.faltU}` : ''}${aPublicar.length ? ` · 🌐 ${aPublicar.length} publicado(s) en el catálogo` : ''}`);
+}
+/** Otra tanda de una compra "Recibida en parte": entra al stock solo lo de mo.tanda; etiquetas solo de esa tanda. */
+async function confirmarTanda(cid) {
+  const c = compraById(cid); if (!compraAbierta(c)) return;
+  const conTanda = c.lineas.flatMap(l => l.modelos.filter(mo => sumaQ(mo.tanda) > 0));
+  const u = conTanda.reduce((n, mo) => n + sumaQ(mo.tanda), 0);
+  if (!u) return toast('Cargá lo que llegó en esta tanda');
+  if (conTanda.some(mo => !String(mo.nombre || '').trim())) return toast('Hay colores con unidades y sin nombre');
+  const sinPv = conTanda.filter(mo => !num(mo.precioVenta) && !num((modeloById(mo.mid) || {}).precioVenta)).length;
+  if (sinPv) return toast(`${sinPv} modelo(s) sin precio de venta: completalo antes de confirmar (la etiqueta lleva el precio)`, 4500);
+  const quedan = c.lineas.reduce((n, l) => n + faltaLinea(l), 0);
+  if (!confirm(`Entrar esta tanda de "${c.nombre}":\n\n• ${u} unidad(es) que llegaron ahora\n• ${quedan ? `Siguen faltando ${quedan} (la compra sigue "Recibida en parte")` : 'Con esto llegó todo: la compra queda cerrada'}\n\nEntran al stock y salen las etiquetas de esta tanda. ¿Seguir?`)) return;
+  // entrarModelos mira mo.talles: por un momento se le pone solo la tanda, después se suma a lo que ya había llegado
+  const antes = new Map();
+  c.lineas.forEach(l => l.modelos.forEach(mo => { antes.set(mo, mo.talles || {}); mo.talles = Object.assign({}, mo.tanda || {}); }));
+  let etq = [];
+  try { etq = entrarModelos(c, c.lineas); }
+  finally {
+    c.lineas.forEach(l => l.modelos.forEach(mo => {
+      const r = Object.assign({}, antes.get(mo) || {});
+      Object.entries(mo.tanda || {}).forEach(([t, q]) => { if (+q > 0) r[t] = (+r[t] || 0) + (+q); });
+      mo.talles = r; delete mo.tanda;
+    }));
+  }
+  const aPublicar = [...new Set(conTanda.map(mo => mo.mid).filter(Boolean))].map(modeloById).filter(m => m && !m.publicado && listoWeb(m));
+  if (aPublicar.length) mutStock(() => aPublicar.forEach(m => { m.publicado = true; marcarPublicado(m); }));
+  c.lineas.forEach(l => { l.modelos = l.modelos.filter(mo => unidadesDe(mo) > 0); if (unidadesLinea(l)) delete l.mid; });
+  (c.tandas = c.tandas || []).push({ fecha: ahoraISO(), unidades: u });
+  if (!c.lineas.some(faltaLinea)) { delete c.abierta; c.cerrada = { fecha: hoyISO(), faltantes: 0 }; }
+  UI.recibir = null;
+  await saveCompras();
+  pintarDatalist(); render();
+  abrirEtiquetas(etq, `✓ Tanda entrada · ${u} unidades al stock${quedan ? ` · faltan llegar ${quedan}` : ' · llegó todo, compra cerrada'}${aPublicar.length ? ` · 🌐 ${aPublicar.length} publicado(s)` : ''}`);
+}
+/** Si a una compra "Recibida en parte" ya no le falta nada, queda cerrada. */
+function cerrarSiCompleta(c) { if (compraAbierta(c) && !c.lineas.some(faltaLinea)) { delete c.abierta; c.cerrada = { fecha: hoyISO(), faltantes: 0 }; toast('✓ Llegó todo: compra cerrada'); } }
+/** "No llega más": se cierra la compra. El % de gastos pasa a ser el real (gasto final + lo que no llegó) y se recalculan todas sus prendas. */
+function cerrarCompraModal(cid) {
+  const c = compraById(cid); if (!compraAbierta(c)) return;
+  const t = calcCompra(c), id = esc(c.id);
+  const enTanda = c.lineas.reduce((n, l) => n + l.modelos.reduce((k, mo) => k + sumaQ(mo.tanda), 0), 0);
+  showModal(`<h3>🔒 Cerrar "${esc(c.nombre)}"</h3>
+    <p class="mb">Llegaron <b>${t.recU}</b> de <b>${t.pedU}</b>.${t.faltU ? ` No llegaron <b>${t.faltU}</b> (pagaste ${fmt(t.faltUYU)} por ellas): ese monto se reparte en el costo de lo que llegó. Si te devolvieron la plata de alguna, cancelá y marcá 💸 <b>Reintegrado</b> en esa línea.` : ''}</p>
+    ${enTanda ? `<div class="alert pe mb">⚠️ Hay ${enTanda} unidad(es) cargadas en una tanda sin entrar al stock: al cerrar se descartan.</div>` : ''}
+    <label class="lb">Gasto de importación final en UYU (flete + trámites)</label>
+    <input id="cc-gasto" type="text" inputmode="decimal" autocomplete="off" value="${num(c.costoImp) || ''}" placeholder="0">
+    <p class="small muted mt">Hoy el gasto es ${pctTxt(t.pctGasto || 0)} sobre cada prenda (provisorio). Al cerrar se recalcula el costo de <b>todas</b> las prendas de esta compra, también las ya vendidas, y la ganancia de esas ventas.</p>
+    <div class="row mt"><button class="b dan" data-act="cpCerrarOk" data-cid="${id}">🔒 Cerrar compra</button><button class="b gh" data-act="closeModal">Cancelar</button></div>`);
+}
+async function cerrarCompra(cid) {
+  const c = compraById(cid); if (!compraAbierta(c)) return;
+  const antes = calcCompra(c).pctGasto || 0;
+  c.costoImp = Math.max(0, num(($('#cc-gasto') || {}).value));
+  c.lineas.forEach(l => l.modelos.forEach(mo => { delete mo.tanda; }));
+  c.lineas.forEach(l => { l.modelos = l.modelos.filter(mo => unidadesDe(mo) > 0); });
+  const falt = c.lineas.reduce((n, l) => n + faltaLinea(l), 0);
+  delete c.abierta; c.cerrada = { fecha: hoyISO(), faltantes: falt };
+  const t = calcCompra(c);
+  closeModal(); if (UI.recibir === c.id) UI.recibir = null;
+  await saveCompras(); render();
+  toast(`✓ Compra cerrada · gastos ${pctTxt(antes)} → ${pctTxt(t.pctGasto || 0)} · costos recalculados en todas sus prendas`, 5000);
 }
 /** Faltante que llegó después: entra al stock en el modelo/talle que se elija. */
 function llegoDespues(d) {
@@ -1488,7 +1581,7 @@ async function llegoOk(d) {
   let sid;
   mutStock(() => { if (m.activo === false || !(+m.num)) activar(m); const s = asegurarVariante(m, t); mov(s.id, q, 'compra', c.id); sincronizarVariantes(m); sid = s.id; });
   mo.talles[t] = (+mo.talles[t] || 0) + q;
-  closeModal();
+  closeModal(); cerrarSiCompleta(c);
   await saveCompras(); render();
   abrirEtiquetas([{ sid, qty: q }], `✓ ${q} unidad(es) entraron al stock`);
 }
@@ -1498,7 +1591,7 @@ function reintegrado(d) {
   const v = prompt(`¿Cuántas unidades de "${l.descripcion}" te reintegraron (devolvieron la plata)?\nFaltan ${l._falt}. Se sacan del costo.`, l._falt);
   if (v === null) return;
   const n = Math.max(0, Math.min(l._falt, parseInt(v, 10) || 0)); if (!n) return;
-  l.reint = (+l.reint || 0) + n; saveCompras(); render();
+  l.reint = (+l.reint || 0) + n; cerrarSiCompleta(c); saveCompras(); render();
   toast(`✓ ${n} reintegrada(s): se recalcularon los costos`);
 }
 function lineaCtx(d) {
@@ -1802,7 +1895,7 @@ function detalleModelo(m, costos) {
       <div class="full"><label class="lb">Nombre (con el color)</label><input id="sd-nom-${id}" value="${esc(m.nombre)}"></div>
       <div><label class="lb">Precio de venta</label><input id="sd-pv-${id}" type="number" inputmode="numeric" value="${num(m.precioVenta) || ''}"></div>
       <div><label class="lb">Categoría</label><select id="sd-cat-${id}">${optsCat(m.categoria)}</select></div>
-      <div><label class="lb">Costo (última compra)</label><div class="mono" style="padding:10px 2px">${u ? fmt(u) + (num(m.precioVenta) ? ` · margen <span class="${margenCls((m.precioVenta - u) / m.precioVenta * 100)}">${pctTxt((m.precioVenta - u) / m.precioVenta * 100)}</span>` : '') : '—'}</div></div>
+      <div><label class="lb">Costo (última compra)</label><div class="mono" style="padding:10px 2px">${u ? fmt(u) + (num(m.precioVenta) ? ` · margen <span class="${margenCls((m.precioVenta - u) / m.precioVenta * 100)}">${pctTxt((m.precioVenta - u) / m.precioVenta * 100)}</span>` : ` · sugerido <b>${fmt(precioSugerido(u))}</b>`) + (vs.some(s => costos.provisorio && costos.provisorio.has(s.id)) ? ' <span class="chip pe" title="La importación todavía no llegó completa">provisorio</span>' : '') : '—'}</div></div>
     </div>
     <div class="row mt"><button class="b ok sm" data-act="stkGuardar" data-id="${id}">✓ Guardar</button><span class="grow"></span><button class="b sm dan" data-act="stkLiberar" data-id="${id}">📦 Archivar</button></div>
     ${bloqueFotos(m)}
@@ -2080,10 +2173,12 @@ function pfGuardar() {
 const packPedido = () => Math.max(0, num(cfg('packagingPedido', 30)));
 const gastosDe = liveId => ((cfg('gastosLive', null) || {})[liveId]) || [];
 function guardarGastos(liveId, arr) { const g = Object.assign({}, cfg('gastosLive', null) || {}); if (arr.length) g[liveId] = arr; else delete g[liveId]; saveConfig({ gastosLive: g }); }
+const avisoProvisorio = prov => prov && prov.size ? `<div class="alert pe mb">⚠️ Costos provisorios: ${[...prov].map(n => 'la importación ' + esc(n)).join(' y ')} todavía no llegó completa.</div>` : '';
 function gananciaLiveHTML(live, r) {
   const gan = r.ventaConCosto - r.costo, pk = packPedido(), packTot = r.nCob * pk, gs = gastosDe(live.id), extras = gs.reduce((s, x) => s + num(x.monto), 0);
   const real = gan - packTot - extras, id = esc(live.id);
   return `<div class="card"><div class="card-t">💰 Ganancia real del live</div>
+    ${avisoProvisorio(r.prov)}
     <div class="gl"><span>Venta cobrada de prendas con costo</span><b class="mono">${fmt(r.ventaConCosto)}</b></div>
     <div class="gl"><span>− Costo de esas prendas</span><b class="mono c-li">−${fmt(r.costo).replace('$', '$')}</b></div>
     <div class="gl"><span><b>= Ganancia por prendas</b> <span class="muted small">(margen ${pctTxt(r.ventaConCosto ? gan / r.ventaConCosto * 100 : 0)})</span></span><b class="mono">${fmt(gan)}</b></div>
@@ -2117,7 +2212,7 @@ function calcPedido(p, live) {
 function costoPrendas(prendas, factor, costos, acc) {
   for (const pr of prendas || []) {
     const q = pr.qty || 1, u = pr.stockId && costos.get(pr.stockId);
-    if (u) { acc.costo += u * q; acc.ventaConCosto += pr.precio * q * factor; } else acc.sinCosto += q;
+    if (u) { acc.costo += u * q; acc.ventaConCosto += pr.precio * q * factor; if (costos.provisorio && costos.provisorio.has(pr.stockId)) (acc.prov = acc.prov || new Set()).add(costos.provisorio.get(pr.stockId)); } else acc.sinCosto += q;
   }
 }
 /** Pagos (tabla pagos) por pedido. */
@@ -2166,7 +2261,7 @@ function balanceMensual(costos) {
   const g = ym => { if (!M.has(ym)) M.set(ym, { ym, lives: 0, nLives: 0, mostr: 0, cambios: 0, costo: 0, ventaConCosto: 0, sinCosto: 0, compras: 0, gastos: 0 }); return M.get(ym); };
   const pk = packPedido();
   const PM = pagosPorPedido();
-  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado; row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; row.gastos += r.nCob * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
+  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado; row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; if (r.prov) r.prov.forEach(n => (row.prov = row.prov || new Set()).add(n)); row.gastos += r.nCob * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
   DB.mostrador.forEach(v => {
     const row = g(mesDe(v.fecha));
     if (v.tipo === 'venta') { row.mostr += +v.total || 0; costoPrendas(v.prendas, 1, costos, row); }
@@ -2223,7 +2318,9 @@ function renderVentas() {
     </tbody></table></div>`;
   // Balance mensual
   const bm = balanceMensual(costos);
+  const provBM = new Set(); bm.forEach(m => (m.prov || []).forEach(n => provBM.add(n)));
   html += `<div class="card"><div class="card-t">📅 Balance mensual</div>
+    ${avisoProvisorio(provBM)}
     <table class="rt"><thead><tr><th>Mes</th><th class="n">Lives (cobrado)</th><th class="n">Mostrador</th><th class="n">Total ingresos</th><th class="n">Costo vendido*</th><th class="n">Ganancia bruta*</th><th class="n">Packaging + gastos</th><th class="n">Ganancia real*</th><th class="n">Compras del mes</th></tr></thead><tbody>
     ${bm.map(m => { const ing = m.lives + m.mostr + m.cambios, gan = m.ventaConCosto - m.costo; return `<tr><td data-l="" class="full"><b>${mesTxt(m.ym)}</b> <span class="muted small">${m.nLives} lives</span></td><td data-l="Lives (cobrado)" class="n c-ok">${fmt(m.lives)}</td><td data-l="Mostrador" class="n">${fmt(m.mostr + m.cambios)}</td><td data-l="Total ingresos" class="n c-ac"><b>${fmt(ing)}</b></td><td data-l="Costo vendido*" class="n">${fmtD(m.costo)}</td><td data-l="Ganancia bruta*" class="n c-ok">${m.costo ? fmt(gan) : '—'}</td><td data-l="Packaging + gastos" class="n c-li">${fmtD(m.gastos)}</td><td data-l="Ganancia real*" class="n ${gan - m.gastos >= 0 ? 'c-ok' : 'c-li'}"><b>${m.costo ? fmt(gan - m.gastos) : '—'}</b></td><td data-l="Compras del mes" class="n c-pe">${fmtD(m.compras)}</td></tr>`; }).join('')}
     </tbody></table>
@@ -2288,6 +2385,10 @@ const ACT = {
   rcDelMo: d => { const { l, mo } = recibirDe(d); if (!mo) return; if (unidadesDe(mo) && !confirm('¿Quitar este color con sus cantidades?')) return; l.modelos = l.modelos.filter(x => x !== mo); saveCompras(); render(); },
   rcSinRepos: d => { const { mo } = recibirDe(d); if (!mo) return; mo.mid = null; mo.repos = false; saveCompras(); render(); },
   rcOk: d => confirmarRecepcion(d.cid),
+  rcTandaOk: d => confirmarTanda(d.cid),
+  cpCerrar: d => cerrarCompraModal(d.cid),
+  cpCerrarOk: d => cerrarCompra(d.cid),
+  rcSug: d => { const { mo } = recibirDe(d); if (!mo) return; mo.precioVenta = num(d.v); saveCompras(); render(); },
   lnLlego: d => llegoDespues(d),
   llOk: d => llegoOk(d),
   lnReint: d => reintegrado(d),
@@ -2374,8 +2475,8 @@ const CHG = {
   lnPv: (d, el) => pvDeLinea(d, el.value),
   rcNom: (d, el) => rcNombre(d, el),
   rcCat: (d, el) => { const { mo } = recibirDe(d); if (mo) { mo.categoria = el.value; saveCompras(); } },
-  rcTipo: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; mo.tipoTalle = el.value; const ok = new Set(TALLES[el.value]); Object.keys(mo.talles || {}).forEach(t => { if (!ok.has(t)) delete mo.talles[t]; }); saveCompras(); render(); },
-  rcTalle: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; const q = Math.max(0, parseInt(el.value, 10) || 0); if (q) mo.talles[d.t] = q; else delete mo.talles[d.t]; saveCompras(); render(); },
+  rcTipo: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; mo.tipoTalle = el.value; const ok = new Set(TALLES[el.value]); ['talles', 'tanda'].forEach(k => Object.keys(mo[k] || {}).forEach(t => { if (!ok.has(t)) delete mo[k][t]; })); saveCompras(); render(); },
+  rcTalle: (d, el) => { const { c, mo } = recibirDe(d); if (!mo) return; const k = c.estado === 'recibida' ? 'tanda' : 'talles'; mo[k] = mo[k] || {}; const q = Math.max(0, parseInt(el.value, 10) || 0); if (q) mo[k][d.t] = q; else delete mo[k][d.t]; saveCompras(); render(); },
   llMo: (d, el) => { const c = compraById(d.cid), l = lineaDe(c, d.lid), mo = l && l.modelos.find(x => x.k === el.value); if (mo) $('#ll-t').innerHTML = optsLista(TALLES[mo.tipoTalle || 'unico'], null, talleTxt); },
   pf: (d, el) => { PF[d.f] = el.type === 'checkbox' ? el.checked : el.value; if (d.f === 'tipo' || d.f === 'modo') pintarPromoForm(); },
   pfLive: (d, el) => { PF.liveId = el.checked ? cfg('liveActualId') : null; },
