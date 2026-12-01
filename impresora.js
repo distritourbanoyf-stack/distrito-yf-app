@@ -61,7 +61,10 @@ function code128SVG(text) {
 .pch .r1{display:flex;align-items:center;justify-content:space-between;gap:1mm}
 .pch .cd{font-weight:900;letter-spacing:.2mm}
 .pch .ta{font-weight:900;border:.45mm solid #000;border-radius:1mm;padding:.2mm 1mm}
-.pch .ta.u{font-size:.55em !important;padding:.6mm 1mm}
+.pch .nm{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pch .nm.n2{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.05}
+.pch .ta{flex-shrink:0;white-space:nowrap}
+.pch .r3{display:flex;align-items:baseline;justify-content:space-between;gap:1mm}
 .pch .bc{flex:1;min-height:0;display:flex;align-items:stretch;margin:.8mm 0}
 .pch .bc svg{width:100%;height:100%;display:block}
 .pch .pr{font-weight:900;text-align:right}
@@ -73,12 +76,22 @@ function etqPrendaChicaHTML(p, c) {
   c = c || impresora();
   const w = c.chicoA4 ? 50 : c.chicoW, h = c.chicoA4 ? 30 : c.chicoH;
   const k = Math.min(w / 50, h / 30);   // todo escala con la etiqueta
-  const pt = n => (n * k).toFixed(1) + 'pt';
-  const t = String(p.talle || 'U'), u = t === 'U';
+  const pt = n => (n * k).toFixed(1) + 'pt', MM = 0.3528;   // 1 pt = 0,3528 mm
+  const t = String(p.talle || 'U'), u = t === 'U', vr = String(p.variante || '').trim().toUpperCase();
+  // Variante pegada al talle y en grande ("NEGRO 40"); sin variante, solo el talle. Nunca se achica por el nombre.
+  const tag = vr ? vr + (u ? '' : ' ' + t) : (u ? 'ÚNICO' : t);
+  const ancho = w - 3.2;
+  let tagPt = (u && !vr ? 11 : 16) * k;
+  const tagW = n => tag.length * 0.68 * n * MM + 2.4;
+  if (tagW(tagPt) > ancho * 0.75) tagPt = Math.max(7 * k, (ancho * 0.75 - 2.4) / (tag.length * 0.68 * MM));   // solo si físicamente no entra
+  // El nombre usa lo que queda a la izquierda: se achica él (y si igual no entra, se corta con …)
+  const nom = String(p.nombre || '').trim().toUpperCase(), libre = ancho - tagW(tagPt) - 1;
+  const uno = libre / (Math.max(1, nom.length) * 0.62 * MM), dos = !!nom && nom.includes(' ') && uno < 7 * k;   // si en un renglón queda chico, va en dos
+  const nomPt = !nom ? 0 : dos ? Math.max(5 * k, Math.min(9 * k, tagPt * 0.6, libre / ((Math.ceil(nom.length / 2) + 2) * 0.62 * MM))) : Math.max(5 * k, Math.min(10 * k, uno));
   return `<div class="pch" style="width:${w}mm;height:${h}mm">
-    <div class="r1"><span class="cd" style="font-size:${pt(17)}">${esc(p.codigo || '')}</span><span class="ta${u ? ' u' : ''}" style="font-size:${pt(16)}">${u ? 'ÚNICO' : esc(t)}</span></div>
+    <div class="r1"><span class="nm${dos ? ' n2' : ''}" style="font-size:${nomPt.toFixed(1)}pt">${esc(nom)}</span><span class="ta" style="font-size:${tagPt.toFixed(1)}pt">${esc(tag)}</span></div>
     <div class="bc">${code128SVG('P' + (p.codigo || ''))}</div>
-    <div class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</div>
+    <div class="r3"><span class="cd" style="font-size:${pt(13)}">${esc(p.codigo || '')}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
   </div>`;
 }
 /** Imprime etiquetas chicas (HTML ya armado) con el tamaño de este equipo. */
@@ -115,6 +128,6 @@ function impresoraACT() {
       if (!(w >= 20 && w <= 110 && h >= 12 && h <= 80)) return toast('Medida entre 20 y 110 de ancho y 12 y 80 de alto');
       impresoraGuardar({ chicoW: w, chicoH: h, chicoA4: false }); pintarCfgImpresora(); toast(`✓ Rollo chico ${w} × ${h} mm`);
     },
-    impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990 }))
+    impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990, nombre: 'Remera oversize', variante: 'NEGRO' }))
   };
 }

@@ -16,7 +16,7 @@ Es una copia del molde de la app de otra tienda, con **cuentas, base y datos pro
 
 ## Reglas que no se rompen
 1. **El repo es público.** Nunca claves, contraseñas, números de cuenta, RUT, teléfonos personales ni datos de clientes. En `negocio.js` las cuentas de cobro van solo por nombre (Prex, Mercado Pago, Efectivo); teléfono y RUT se cargan en ⚙️ Config (quedan en la base).
-2. **Base:** Supabase `distrito-yf` (`bhtwuunoxkwesnjombuw`, São Paulo). Es la ÚNICA base de esta app. Nunca usar ni nombrar la base de la otra tienda. Las migraciones aplicadas: `base_esquema`, `base_stock`, `permisos_tablas_app`, `catalogo_fotos_y_lectura_publica` , `catalogo_contador_y_secciones` y `catalogo_eventos_qr_tarjeta` (proyectos nuevos de Supabase no dan permisos de tabla por defecto: toda tabla nueva necesita su `grant`) (copias en `supabase/migraciones/`; el esquema completo está en el Project como `base-esquema.txt`).
+2. **Base:** Supabase `distrito-yf` (`bhtwuunoxkwesnjombuw`, São Paulo). Es la ÚNICA base de esta app. Nunca usar ni nombrar la base de la otra tienda. Las migraciones aplicadas: `base_esquema`, `base_stock`, `permisos_tablas_app`, `catalogo_fotos_y_lectura_publica` , `catalogo_contador_y_secciones`, `catalogo_eventos_qr_tarjeta` y `catalogo_variante` (proyectos nuevos de Supabase no dan permisos de tabla por defecto: toda tabla nueva necesita su `grant`) (copias en `supabase/migraciones/`; el esquema completo está en el Project como `base-esquema.txt`).
 3. Todo cambio se prueba antes de publicar y queda en GitHub para poder volver atrás.
 
 ## Cómo se publica la app
@@ -60,6 +60,8 @@ En cada publicación:
 - **El número de stock lo maneja la base.** Cada fila de `movimientos` suma o resta en su fila de `stock` (trigger `aplicar_movimiento`). La app no puede escribir `datos.stock`; una fila nueva arranca en 0. Todo cambio de stock va con su movimiento (`mov()` en Gestión, `moverStock()` en Pedidos).
 - Nunca menos de 0. Si se vende algo sin stock, la base agrega un movimiento `sin_stock` que la deja en 0.
 - **Código de prenda:** 4 cifras, uno por talle, sube solo (0001, 0002…). Código de barras Code 128 con "P" adelante (`P0001`).
+- **Variante** (`m.variante`, ej. NEGRO; `normVar`, `varTxt`): opcional, en mayúsculas. Cada modelo + variante es un modelo propio (su número, sus talles, sus códigos y su stock). Se carga en: importación (línea, `l.variante`), Recibir y otra tanda (cada color `mo.variante`, "+ Agregar variante"), compra local y Agregar artículo ("+ Agregar variante" deja nombre y precios para el próximo color), y la ficha de Stock (campo + "+ Agregar variante", que crea el modelo con `base` = el artículo y toma su costo en `mapaCostos`). `buscarModelo(txt, variante)` / `buscarConVariante`. Descripción de cada talle (lo que ve Pedidos): "Remera oversize · NEGRO M"; sin variante "Remera oversize T.M". El catálogo muestra "Nombre · VARIANTE" (rpc `catalogo_publico`).
+- **Etiqueta de prenda** (`etqPrendaChicaHTML` en impresora.js): arriba a la izquierda el nombre (se achica o va en dos renglones), a la derecha variante + talle en grande ("NEGRO 40"; sin variante, solo el talle); código de barras; abajo código y precio.
 - Copia diaria dentro de la base: cron `copia-diaria` (06:17 UTC) → `privado.hacer_copia()`. Pendiente: copia también fuera de la base (Google Drive).
 
 ## Datos del negocio

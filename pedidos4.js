@@ -36,7 +36,7 @@ qlInput = function (px) {
   st.idx = Math.max(0, vs.findIndex(a => a.stock > 0));
   st.q = q;
   const sug = $('#' + px + '-sug');
-  sug.innerHTML = `<div class="si" style="cursor:default;color:var(--mu);font-size:12px">${esc(m.num + ' · ' + m.nombre)} · ${fmt(m.precioVenta)} · elegí el talle</div>` + st.items.map((it, i) => it.a
+  sug.innerHTML = `<div class="si" style="cursor:default;color:var(--mu);font-size:12px">${esc(m.num + ' · ' + m.nombre + (m.variante ? ' · ' + m.variante : ''))} · ${fmt(m.precioVenta)} · elegí el talle</div>` + st.items.map((it, i) => it.a
     ? `<div class="si${i === st.idx ? ' hi' : ''}" data-act="qlPick" data-px="${px}" data-i="${i}"${it.a.stock > 0 ? '' : ' style="opacity:.55"'}><b style="font-size:16px;display:inline-block;min-width:44px">${esc(it.a.talle)}</b> <span class="mono small">${esc(it.a.codigo)}</span> · ${it.a.stock > 0 ? 'quedan ' + it.a.stock : '<s>sin stock</s>'}</div>`
     : `<div class="si${i === st.idx ? ' hi' : ''}" data-act="qlPick" data-px="${px}" data-i="${i}">✍️ Prenda manual: <b>${esc(it.manual)}</b> <span class="muted small">(no toca el stock)</span></div>`).join('');
   // qlPick usa el índice dentro de items: el renglón de título no cuenta

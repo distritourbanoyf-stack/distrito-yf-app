@@ -234,6 +234,7 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
     <div class="card-t">📤 Agregar al pedido <span style="text-transform:none;font-weight:500">(sin talles ni colores: eso va al recibir)</span></div>
     <div class="grid2">
       <div class="full"><label class="lb">Descripción</label><input id="ai-desc" placeholder="ej: Remera broderi" data-enter="addImp"></div>
+      <div class="full"><label class="lb">Variante <span class="muted">(el color · opcional; si viene en varios colores, dejalo vacío y se carga al recibir)</span></label><input id="ai-var" maxlength="20" autocomplete="off" placeholder="ej: NEGRO" data-enter="addImp" style="text-transform:uppercase"></div>
       <div><label class="lb">Cantidad</label><input type="number" inputmode="numeric" id="ai-qty" data-inp="prev" data-enter="addImp" placeholder="ej: 10"></div>
       <div><label class="lb">Precio importador (ARS)</label><input type="text" inputmode="decimal" autocomplete="off" id="ai-pimp" data-inp="prev" data-enter="addImp" placeholder="ej: 8000"></div>
       <div class="full"><label class="lb">Precio real (ARS)</label><input type="text" inputmode="decimal" autocomplete="off" id="ai-preal" data-inp="prev" data-enter="addImp" placeholder="ej: 12000"></div>
@@ -266,7 +267,8 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   <div class="card">
     <div class="card-t">Agregar prenda</div>
     <div class="grid2">
-      <div class="full"><label class="lb">Nombre con el color <span class="c-ac">— si ya la tenías, elegila de la lista (reposición)</span></label><input id="al-nom" list="dl-modelos" data-chg="formNom" data-px="al" autocomplete="off" placeholder="ej: Remera lisa negra"></div>
+      <div class="full"><label class="lb">Nombre <span class="c-ac">— si ya la tenías, elegila de la lista (reposición)</span></label><input id="al-nom" list="dl-modelos" data-chg="formNom" data-px="al" autocomplete="off" placeholder="ej: Remera lisa"></div>
+      <div class="full"><label class="lb">Variante <span class="muted">(el color: NEGRO, GRIS… · opcional, vacío si no tiene)</span></label><input id="al-var" data-chg="formNom" data-px="al" maxlength="20" autocomplete="off" placeholder="ej: NEGRO" style="text-transform:uppercase"></div>
       <div id="al-rep" class="full"></div>
       <div><label class="lb">Categoría</label><select id="al-cat"></select></div>
       <div><label class="lb">Talles</label><select id="al-tipo" data-chg="formTipo" data-px="al"></select></div>
@@ -275,7 +277,7 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
       <div><label class="lb">Precio de venta</label><input type="number" inputmode="numeric" id="al-pv" data-inp="prev" data-enter="addLocal" placeholder="$ venta"></div>
     </div>
     <div id="al-prev"></div>
-    <button class="b pri blk mt" data-act="addLocal">+ Agregar prenda</button>
+    <div class="row mt"><button class="b pri grow" data-act="addLocal">+ Agregar prenda</button><button class="b" data-act="addLocal" data-otra="1" title="Agrega esta y deja el nombre y los precios para cargar otro color">+ Agregar variante</button></div>
     <div class="err" id="al-err"></div>
   </div>
   <div class="banner" id="al-banner" hidden><span>⚠️ Compra sin guardar</span><button class="b sm" data-act="guardarLocal">💾 Guardar ahora</button></div>
@@ -295,14 +297,15 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   <details class="card" id="st-alta">
     <summary>+ Agregar artículo <span class="muted small" style="font-weight:500">(mercadería que ya tenías, no cuenta como compra)</span></summary>
     <div class="grid2">
-      <div class="full"><label class="lb">Nombre con el color <span class="c-ac">— el número se pone solo</span></label><input id="sa-nom" list="dl-modelos" data-chg="formNom" data-px="sa" autocomplete="off" placeholder="ej: Remera broderi blanca"></div>
+      <div class="full"><label class="lb">Nombre <span class="c-ac">— el número se pone solo</span></label><input id="sa-nom" list="dl-modelos" data-chg="formNom" data-px="sa" autocomplete="off" placeholder="ej: Remera broderi"></div>
+      <div class="full"><label class="lb">Variante <span class="muted">(el color: NEGRO, GRIS… · opcional, vacío si no tiene)</span></label><input id="sa-var" data-chg="formNom" data-px="sa" maxlength="20" autocomplete="off" placeholder="ej: BLANCO" style="text-transform:uppercase"></div>
       <div id="sa-rep" class="full"></div>
       <div><label class="lb">Categoría</label><select id="sa-cat"></select></div>
       <div><label class="lb">Talles</label><select id="sa-tipo" data-chg="formTipo" data-px="sa"></select></div>
       <div class="full" id="sa-tg"></div>
       <div class="full"><label class="lb">Precio de venta</label><input id="sa-pv" type="number" inputmode="numeric" data-enter="stkAlta" placeholder="ej: 990"></div>
     </div>
-    <button class="b pri blk mt" data-act="stkAlta">+ Agregar al stock</button>
+    <div class="row mt"><button class="b pri grow" data-act="stkAlta">+ Agregar al stock</button><button class="b" data-act="stkAlta" data-otra="1" title="Agrega esta y deja el nombre y el precio para cargar otro color">+ Agregar variante</button></div>
     <div class="err" id="sa-err"></div>
   </details>
   <div class="card">
@@ -508,9 +511,14 @@ const totalModelo = m => variantesDe(m.id).filter(s => s.activo !== false).reduc
 /** Número correlativo: nunca se reusa (los modelos no se borran, solo se liberan). */
 const proximoNum = () => DB.modelos.reduce((n, m) => Math.max(n, +m.num || 0), 0) + 1;
 const codVar = (num, talle) => talle === 'U' ? String(num) : num + '-' + talle;
-const descVar = (m, talle) => m.nombre + (talle === 'U' ? '' : ' T.' + talle);
+/** Variante (el color, ej. NEGRO): texto corto en mayúsculas, opcional. Cada modelo + variante tiene sus talles, códigos y stock. */
+const normVar = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 20);
+const varTxt = m => normVar(m && m.variante);
+/** Lo que ve Pedidos de cada talle: "Remera oversize · NEGRO M" (sin variante: "Remera oversize T.M"). */
+const descVar = (m, talle) => m.nombre + (varTxt(m) ? ' · ' + varTxt(m) + (talle === 'U' ? '' : ' ' + talle) : talle === 'U' ? '' : ' T.' + talle);
+const nomVar = m => m.nombre + (varTxt(m) ? ' · ' + varTxt(m) : '');
 function crearModelo(d) {
-  const m = { id: uid('md'), num: proximoNum(), nombre: String(d.nombre || '').trim(), categoria: d.categoria || 'Otro', tipoTalle: d.tipoTalle || 'unico',
+  const m = { id: uid('md'), num: proximoNum(), nombre: String(d.nombre || '').trim(), ...(normVar(d.variante) ? { variante: normVar(d.variante) } : {}), ...(d.base ? { base: d.base } : {}), categoria: d.categoria || 'Otro', tipoTalle: d.tipoTalle || 'unico',
     precioVenta: num(d.precioVenta), alias: [], activo: true, creado: ahoraISO() };
   DB.modelos.push(m);
   return m;
@@ -538,7 +546,7 @@ function varDeCodigo(txt) {
   return DB.stock.find(s => s.activo !== false && ok(s)) || DB.stock.find(ok) || null;
 }
 /** Busca un modelo por "142 · nombre", por número o por nombre exacto. */
-function buscarModelo(txt) {
+function buscarModelo(txt, variante) {
   const t = String(txt || '').trim(); if (!t) return null;
   const v = varDeCodigo(t);   // código de prenda (0001 o el del escáner, P0001)
   if (v && v.modeloId && modeloById(v.modeloId)) return modeloById(v.modeloId);
@@ -550,10 +558,19 @@ function buscarModelo(txt) {
     const m = (/^\d+$/.test(tok) && +tok > 0 && modeloByNum(tok)) || DB.modelos.find(x => (x.alias || []).some(a => String(a).toUpperCase() === tok));
     if (m) return m;
   }
-  return modelosActivos().find(m => norm(m.nombre) === norm(t)) || DB.modelos.find(m => norm(m.nombre) === norm(t)) || null;
+  const mismo = m => norm(m.nombre) === norm(t) || (varTxt(m) && norm(m.nombre + ' ' + varTxt(m)) === norm(t.replace(/\s*·\s*/g, ' ')));
+  const lst = [...modelosActivos(), ...DB.modelos.filter(m => m.activo === false)].filter(mismo);
+  if (variante !== undefined) { const v = normVar(variante); return lst.find(m => varTxt(m) === v) || null; }
+  return lst[0] || null;
+}
+/** Nombre escrito (no "12 · …" de la lista) + variante: busca esa variante; si no existe, es un modelo nuevo. */
+function buscarConVariante(txt, variante) {
+  const m = buscarModelo(txt);
+  if (m && !/^#?[^\s·]+\s*·/.test(String(txt || '').trim()) && (normVar(variante) || varTxt(m))) return buscarModelo(txt, variante || '');
+  return m;
 }
 const numTxt = m => +m.num ? String(m.num) : ((m.alias || [])[0] || '—');
-const etiquetaModelo = m => `${numTxt(m)} · ${m.nombre}${+m.num && (m.alias || []).length ? ' (antes ' + m.alias.join(', ') + ')' : ''}${m.activo === false ? ' [archivado]' : ''}`;
+const etiquetaModelo = m => `${numTxt(m)} · ${m.nombre}${varTxt(m) ? ' · ' + varTxt(m) : ''}${+m.num && (m.alias || []).length ? ' (antes ' + m.alias.join(', ') + ')' : ''}${m.activo === false ? ' [archivado]' : ''}`;
 /** Vuelve a poner en uso un modelo archivado (si venía del sistema viejo sin número, recibe el próximo). Solo dentro de mutStock. */
 function activar(m) { if (!(+m.num)) m.num = proximoNum(); m.activo = true; delete m.archivado; }
 function pintarDatalist() {
@@ -621,7 +638,7 @@ const faltaLinea = l => Math.max(0, (+l.qty || 0) - llegadasLinea(l) - (+l.reint
 const compraAbierta = c => !!(c && c.tipo !== 'local' && c.estado === 'recibida' && c.abierta && !c.cerrada);
 /** Precio sugerido para algo sin precio: costo ÷ 0,4 (margen mínimo 60 %), redondeado hacia arriba a los 10 pesos. */
 const precioSugerido = costo => costo > 0 ? Math.ceil(costo / 0.4 / 10) * 10 : 0;
-function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? (l.sugerido || l.descripcion) : '', categoria: (l && l.cat) || 'Remera', tipoTalle: (l && l.tt) || 'letras', talles: {}, precioVenta: 0, repos: false }, extra || {}); }
+function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? (l.sugerido || l.descripcion) : '', variante: l ? normVar(l.variante) : '', categoria: (l && l.cat) || 'Remera', tipoTalle: (l && l.tt) || 'letras', talles: {}, precioVenta: 0, repos: false }, extra || {}); }
 
 /** Compra del formato anterior (artículos con código de stock) → líneas con un modelo de talle único. */
 function desdeArticulos(c) {
@@ -639,9 +656,9 @@ function desdeArticulos(c) {
 function partir(c) {
   const pub = { v: 3 };
   ['id', 'tipo', 'estado', 'nombre', 'fecha', 'creado', 'recibida', 'abierta', 'cerrada', 'tandas'].forEach(k => { if (c[k] !== undefined && c[k] !== null) pub[k] = c[k]; });
-  pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', qty: +l.qty || 0, reint: +l.reint || 0,
+  pub.lineas = c.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion || '', ...(normVar(l.variante) ? { variante: normVar(l.variante) } : {}), qty: +l.qty || 0, reint: +l.reint || 0,
     ...(l.sugerido ? { sugerido: l.sugerido } : {}), ...(l.cat ? { cat: l.cat } : {}), ...(l.tt ? { tt: l.tt } : {}), ...(l.mid ? { mid: l.mid } : {}),
-    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', categoria: mo.categoria || 'Otro', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(sumaQ(mo.tanda) ? { tanda: mo.tanda } : {}) })) }));
+    modelos: (l.modelos || []).map(mo => ({ k: mo.k, mid: mo.mid || null, nombre: mo.nombre || '', ...(normVar(mo.variante) ? { variante: normVar(mo.variante) } : {}), categoria: mo.categoria || 'Otro', tipoTalle: mo.tipoTalle || 'unico', talles: mo.talles || {}, precioVenta: num(mo.precioVenta), repos: !!mo.repos, ...(sumaQ(mo.tanda) ? { tanda: mo.tanda } : {}) })) }));
   const priv = { blue: num(c.blue), uyu: num(c.uyu), costoImp: num(c.costoImp), l: {} };
   c.lineas.forEach(l => { const o = {}; PRIV_L.forEach(k => { if (num(l[k])) o[k] = num(l[k]); }); priv.l[l.lid] = o; });
   return { pub, priv };
@@ -786,6 +803,12 @@ function mapaCostos() {
     if (c._bloqueada || c.estado === 'pedida') return;
     calcCompra(c); const ab = compraAbierta(c);
     c.lineas.forEach(l => { if (!(l._costo > 0)) return; (l.modelos || []).forEach(mo => { if (mo.mid) variantesDe(mo.mid).forEach(s => { m.set(s.id, l._costo); if (ab) m.provisorio.set(s.id, c.nombre); else m.provisorio.delete(s.id); }); }); });
+  });
+  // Variante agregada desde la ficha (m.base = el artículo): mismo costo que el artículo
+  DB.modelos.forEach(md => {
+    if (!md.base) return;
+    const b = variantesDe(md.base).find(s => m.has(s.id)); if (!b) return;
+    variantesDe(md.id).forEach(s => { if (!m.has(s.id)) { m.set(s.id, m.get(b.id)); if (m.provisorio.has(b.id)) m.provisorio.set(s.id, m.provisorio.get(b.id)); } });
   });
   return m;
 }
@@ -1012,19 +1035,21 @@ function pintarFormModelo(px, keep) {
 function leerForm(px) {
   const talles = {}; let unidades = 0;
   $$(`[data-tq="${px}"]`).forEach(i => { const q = Math.max(0, parseInt(i.value, 10) || 0); if (q) { talles[i.dataset.t] = q; unidades += q; } });
-  return { nombre: $('#' + px + '-nom').value.trim(), categoria: $('#' + px + '-cat').value, tipoTalle: $('#' + px + '-tipo').value, talles, unidades, precioVenta: num($('#' + px + '-pv').value), mid: FORM[px].mid };
+  return { nombre: $('#' + px + '-nom').value.trim(), variante: normVar(($('#' + px + '-var') || {}).value), categoria: $('#' + px + '-cat').value, tipoTalle: $('#' + px + '-tipo').value, talles, unidades, precioVenta: num($('#' + px + '-pv').value), mid: FORM[px].mid };
 }
-function limpiarForm(px) {
+function limpiarForm(px, otra) {
   FORM[px].mid = null;
-  ['nom', 'pv', 'pcomp'].forEach(k => { const el = $('#' + px + '-' + k); if (el) el.value = ''; });
-  pintarFormModelo(px);
+  (otra ? ['var'] : ['nom', 'var', 'pv', 'pcomp']).forEach(k => { const el = $('#' + px + '-' + k); if (el) el.value = ''; });
+  if (otra) $$(`[data-tq="${px}"]`).forEach(i => { i.value = ''; });
+  pintarFormModelo(px, !!otra);
+  if (otra) setTimeout(() => { const e = $('#' + px + '-var'); if (e) e.focus(); }, 30);
 }
 /** Al escribir el nombre: si coincide con un modelo que ya existe, pregunta si es reposición. */
 function formNombre(px) {
-  const el = $('#' + px + '-nom'), m = buscarModelo(el.value);
+  const el = $('#' + px + '-nom'), ve = $('#' + px + '-var'), m = buscarConVariante(el.value, ve.value);
   if (m && FORM[px].mid !== m.id) {
     if (confirm(`Ya existe "${etiquetaModelo(m)}" (quedan ${totalModelo(m)}).\n\n¿Es reposición del mismo artículo?\nAceptar = las unidades se suman a ese modelo (mismo número).\nCancelar = es un modelo nuevo.`)) {
-      FORM[px].mid = m.id; el.value = m.nombre; $('#' + px + '-cat').value = m.categoria; $('#' + px + '-tipo').value = m.tipoTalle || 'unico';
+      FORM[px].mid = m.id; el.value = m.nombre; ve.value = varTxt(m); $('#' + px + '-cat').value = m.categoria; $('#' + px + '-tipo').value = m.tipoTalle || 'unico';
       if (!num($('#' + px + '-pv').value) && num(m.precioVenta)) $('#' + px + '-pv').value = m.precioVenta;
       pintarFormModelo(px); return;
     }
@@ -1065,24 +1090,25 @@ function agregarLineaImp() {
   err('');
   const desc = g('desc'), qty = parseInt(g('qty'), 10) || 0;
   if (!desc || qty < 1 || !num(g('preal'))) return err('Completá descripción, cantidad y precio real.');
-  BOR.imp.lineas.push({ lid: uid('l'), descripcion: desc, qty, precioImp: num(g('pimp')), precioReal: num(g('preal')), reint: 0, modelos: [] });
-  ['desc', 'pimp', 'preal', 'qty'].forEach(k => $('#ai-' + k).value = '');
+  BOR.imp.lineas.push({ lid: uid('l'), descripcion: desc, ...(normVar(g('var')) ? { variante: normVar(g('var')) } : {}), qty, precioImp: num(g('pimp')), precioReal: num(g('preal')), reint: 0, modelos: [] });
+  ['desc', 'var', 'pimp', 'preal', 'qty'].forEach(k => $('#ai-' + k).value = '');
   $('#ai-prev').innerHTML = '';
   saveBorr(); render();
   $('#ai-desc').focus();
 }
-function agregarLocal() {
+function agregarLocal(otra) {
   const err = m => { $('#al-err').textContent = m || ''; };
   err('');
   const f = leerForm('al'), pc = num($('#al-pcomp').value);
-  if (!f.nombre) return err('Poné el nombre de la prenda (con el color).');
+  if (!f.nombre) return err('Poné el nombre de la prenda.');
   if (!f.unidades) return err('Cargá la cantidad de cada talle.');
+  if (BOR.local.lineas.some(x => (x.modelos || []).some(mo => norm(mo.nombre) === norm(f.nombre) && normVar(mo.variante) === f.variante && (mo.mid || null) === (f.mid || null)))) return err(f.variante ? `Ya cargaste ${f.nombre} · ${f.variante}: cambiá la variante.` : 'Esa prenda ya está en la lista: poné una variante (el color) para diferenciarla.');
   const l = { lid: uid('l'), descripcion: f.nombre, qty: f.unidades, precioCompra: pc, reint: 0, modelos: [] };
-  l.modelos.push(modeloVacio(l, { mid: f.mid, repos: !!f.mid, nombre: f.nombre, categoria: f.categoria, tipoTalle: f.tipoTalle, talles: f.talles, precioVenta: f.precioVenta }));
+  l.modelos.push(modeloVacio(l, { mid: f.mid, repos: !!f.mid, nombre: f.nombre, variante: f.variante, categoria: f.categoria, tipoTalle: f.tipoTalle, talles: f.talles, precioVenta: f.precioVenta }));
   BOR.local.lineas.push(l);
-  limpiarForm('al'); $('#al-prev').innerHTML = '';
+  limpiarForm('al', otra); if (!otra) $('#al-prev').innerHTML = '';
   saveBorr(); render();
-  $('#al-nom').focus();
+  if (otra) toast(`✓ ${f.nombre}${f.variante ? ' · ' + f.variante : ''} agregada · cargá la otra variante`); else $('#al-nom').focus();
 }
 const ATTR = (ctx, c, l, mo) => `data-ctx="${ctx}" data-cid="${esc(c.id || '')}" data-lid="${esc(l.lid)}"${mo ? ` data-k="${esc(mo.k)}"` : ''}`;
 const inNum = (cls, id, chg, attrs, val, ph, extra) => `<input class="${cls}" type="text" inputmode="decimal" autocomplete="off" id="${id}" data-chg="${chg}" ${attrs} value="${num(val) || ''}" placeholder="${ph}"${extra || ''}>`;
@@ -1102,7 +1128,7 @@ function tablaLineasImp(c, ctx) {
         <td data-l="Margen" class="n ${margenCls(mo._margen)}" colspan="${bloq ? 1 : 2}">${mo._margen ? pctTxt(mo._margen) : '—'}</td><td></td></tr>`;
     }).join('') : '';
     return `<tr class="ln">
-      <td data-l="" class="full">${bloq ? `<b>${esc(l.descripcion)}</b>` : `<input class="in-desc" id="ld-${id}" data-chg="lnDesc" ${a} value="${esc(l.descripcion)}" placeholder="Descripción">`}</td>
+      <td data-l="" class="full">${bloq || recib ? `<b>${esc(l.descripcion)}</b>${l.variante ? ` <span class="chip ac">${esc(l.variante)}</span>` : ''}` : `<span class="row" style="gap:6px;flex-wrap:nowrap;width:100%"><input class="in-desc" id="ld-${id}" data-chg="lnDesc" ${a} value="${esc(l.descripcion)}" placeholder="Descripción" style="flex:1;min-width:0"><input class="in-sm" id="lv-${id}" data-chg="lnVar" ${a} value="${esc(l.variante || '')}" maxlength="20" placeholder="Variante" title="Variante (el color), opcional" style="width:88px;text-transform:uppercase"></span>`}</td>
       <td data-l="${recib ? 'Pedidas' : 'Cant.'}"><input class="in-xs" type="number" inputmode="numeric" min="0" id="lq-${id}" data-chg="lnQty" ${a} value="${+l.qty || 0}"${bloq ? ' disabled' : ''}></td>
       <td data-l="${recib ? 'Recibidas' : ''}" class="n">${recib ? `<b>${l._rec}</b> ${falt}` : ''}</td>
       ${precios}
@@ -1119,7 +1145,7 @@ function tablaLocal(c, ctx) {
     const mo = (l.modelos || [])[0] || modeloVacio(l), m = mo.mid && modeloById(mo.mid), a = ATTR(ctx, c, l), id = ctx + '-' + esc(l.lid);
     const chip = m ? `<span class="cod">${m.num}</span> ` : ctx === 'h' ? '' : '<span class="chip">nuevo</span> ';
     return `<tr>
-      <td data-l="" class="full">${chip}<b>${esc(m ? m.nombre : mo.nombre)}</b>${mo.repos && ctx !== 'h' ? ' <span class="chip ac">🔁 reposición</span>' : ''} <span class="muted small">${esc(mo.categoria || '')}</span></td>
+      <td data-l="" class="full">${chip}<b>${esc(m ? m.nombre : mo.nombre)}</b>${normVar(m ? m.variante : mo.variante) ? ` <span class="chip ac">${esc(normVar(m ? m.variante : mo.variante))}</span>` : ''}${mo.repos && ctx !== 'h' ? ' <span class="chip ac">🔁 reposición</span>' : ''} <span class="muted small">${esc(mo.categoria || '')}</span></td>
       <td data-l="Talles" class="small">${esc(tallesTxt(mo))}</td>
       <td data-l="Unid." class="n">${unidadesDe(mo)}</td>
       ${bloq ? '<td data-l="Costos" class="n muted">🔒</td>' : `<td data-l="Compra UYU">${inNum('in-sm', 'pc-' + id, 'lnPrecio', a + ' data-f="precioCompra"', l.precioCompra, '$ compra')}</td><td data-l="Mín. venta" class="n c-pe">${fmtD(l._min)}</td>`}
@@ -1294,7 +1320,7 @@ function fotosDeLinea(d) {
 /** Datos del modelo pre-creado para la primera fila de la recepción. */
 function premodelo(l) {
   const m = l.mid && modeloById(l.mid); if (!m) return {};
-  return { mid: m.id, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || l.tt || 'letras', precioVenta: num(m.precioVenta) };
+  return { mid: m.id, nombre: m.nombre, variante: varTxt(m) || normVar(l.variante), categoria: m.categoria, tipoTalle: m.tipoTalle || l.tt || 'letras', precioVenta: num(m.precioVenta) };
 }
 function entrarModelos(c, lineas) {
   const etq = [];
@@ -1304,7 +1330,7 @@ function entrarModelos(c, lineas) {
       let m = mo.mid && modeloById(mo.mid);
       if (!m) { m = crearModelo(mo); mo.mid = m.id; mo.repos = false; const ali = String(l.descripcion || '').trim(); if (ali && ali.toLowerCase() !== m.nombre.toLowerCase()) m.alias = [ali]; }   // el nombre interno queda como alias (no lo ve el cliente)
       else {
-        if (m.porLlegar) { const nn = String(mo.nombre || '').trim(); if (nn) m.nombre = nn; if (mo.categoria) m.categoria = mo.categoria; if (mo.tipoTalle) m.tipoTalle = mo.tipoTalle; delete m.porLlegar; }
+        if (m.porLlegar) { const nn = String(mo.nombre || '').trim(); if (nn) m.nombre = nn; if (normVar(mo.variante)) m.variante = normVar(mo.variante); else delete m.variante; if (mo.categoria) m.categoria = mo.categoria; if (mo.tipoTalle) m.tipoTalle = mo.tipoTalle; delete m.porLlegar; }
         if (num(mo.precioVenta)) m.precioVenta = num(mo.precioVenta);
         if (m.activo === false || !(+m.num)) activar(m);
         if (mo.tipoTalle && m.tipoTalle !== mo.tipoTalle && mo.tipoTalle !== 'unico') m.tipoTalle = mo.tipoTalle;
@@ -1331,7 +1357,7 @@ async function guardarPedido() {
   _guardando = true;
   try {
     const c = { id: uid('k'), tipo: 'importacion', estado: 'pedida', nombre: (d.nombre || '').trim() || 'Importación ' + fechaUY(d.fecha || hoyISO()), fecha: d.fecha || hoyISO(), creado: ahoraISO(),
-      blue: num(d.blue), uyu: num(d.uyu), costoImp: num(d.costoImp), lineas: d.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion, qty: +l.qty, precioImp: num(l.precioImp), precioReal: num(l.precioReal), reint: 0, modelos: [] })) };
+      blue: num(d.blue), uyu: num(d.uyu), costoImp: num(d.costoImp), lineas: d.lineas.map(l => ({ lid: l.lid, descripcion: l.descripcion, ...(normVar(l.variante) ? { variante: normVar(l.variante) } : {}), qty: +l.qty, precioImp: num(l.precioImp), precioReal: num(l.precioReal), reint: 0, modelos: [] })) };
     COMPRAS.unshift(c); ordenarCompras();
     await saveCompras();
     BOR.imp = borVacio('imp'); await flushBorr();
@@ -1388,6 +1414,7 @@ function detalleCompra(c) {
   const add = ped && !c._bloqueada ? `<div class="sec-t">+ Agregar prenda al pedido</div>
     <div class="grid3">
       <input id="ha-desc-${id}" placeholder="Descripción" class="full">
+      <input id="ha-var-${id}" maxlength="20" placeholder="Variante (opcional)" style="text-transform:uppercase">
       <input id="ha-qty-${id}" type="number" inputmode="numeric" placeholder="Cantidad">
       <input id="ha-pimp-${id}" type="text" inputmode="decimal" autocomplete="off" placeholder="P. importador ARS">
       <input id="ha-preal-${id}" type="text" inputmode="decimal" autocomplete="off" placeholder="P. real ARS">
@@ -1436,7 +1463,8 @@ function recepcionHTML(c) {
         const a = ATTR('h', c, l, mo), ix = id + '-' + esc(mo.k), m = mo.mid && modeloById(mo.mid);
         const fijo = tanda && unidadesDe(mo) > 0, dis = fijo ? ' disabled title="Ya llegó: se edita en Stock"' : '';
         return `<div class="rcm">
-          <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre con el color (ej: ${esc(l.descripcion)} blanca)"${dis}>
+          <div class="row"><input class="grow" list="dl-modelos" id="rn-${ix}" data-chg="rcNom" ${a} value="${esc(mo.nombre)}" placeholder="Nombre (ej: ${esc(l.descripcion)})" style="min-width:140px"${dis}>
+            <input id="rv-${ix}" data-chg="rcVar" ${a} value="${esc(normVar(mo.variante))}" maxlength="20" placeholder="Variante (ej: NEGRO)" title="Variante: el color (opcional)" style="width:140px;text-transform:uppercase"${fijo || (m && !m.porLlegar) ? ' disabled' : ''}>
             ${fijo ? '' : `<button class="b sm dan" data-act="rcDelMo" ${a} title="Quitar este color">✕</button>`}</div>
           ${fijo ? '' : m && m.porLlegar ? `<div class="mt"><span class="chip ok">📷 <b class="mono">${esc(numTxt(m))}</b> · ${fotosDe(m).length} foto(s)${m.publicado || listoWeb(m) ? ' · se publica al confirmar' : ''}</span></div>` : m ? `<div class="mt"><span class="chip ac">🔁 Reposición de <b class="mono">${esc(numTxt(m))}</b> · quedan ${totalModelo(m)}</span> <button class="b sm gh" data-act="rcSinRepos" ${a}>No es reposición</button></div>` : ''}
           <div class="grid3 mt">
@@ -1449,13 +1477,13 @@ function recepcionHTML(c) {
           ${mo._margen ? `<div class="small mt">Margen: <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b></div>` : ''}
         </div>`;
       }).join('')}
-      <button class="b sm mt" data-act="rcAddMo" ${ATTR('h', c, l)}>+ Otro color / modelo de esta línea</button>
+      <button class="b sm mt" data-act="rcAddMo" ${ATTR('h', c, l)}>+ Agregar variante (otro color de este artículo)</button>
     </div>`;
   }).join('');
   const nAhora = tanda ? c.lineas.reduce((n, l) => n + l.modelos.reduce((k, mo) => k + sumaQ(mo.tanda), 0), 0) : t.recU;
   return `<div class="card" style="margin-top:-2px">
     ${tanda ? '<div class="alert ac" style="font-weight:500">📦 <b>Otra tanda.</b> Cargá solo lo que llegó ahora, por artículo y talle. Al confirmar entra al stock y salen las etiquetas de esta tanda. Lo que siga faltando queda pendiente de llegar.</div>'
-      : '<div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Si vino en varios colores, tocá <b>+ Otro color</b>. Lo que no llegó queda <b>pendiente de llegar</b> (después cargás otra tanda o cerrás la compra). Cada prenda lleva su propio costo: lo que falta no se le suma. Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>'}
+      : '<div class="alert ac" style="font-weight:500">📥 <b>Recepción.</b> Cada línea arranca con su nombre: agregale el color y cargá cuántas llegaron de cada talle. Poné la <b>variante</b> (el color) si tiene; si vino en varios colores, tocá <b>+ Agregar variante</b>: cada color lleva sus talles y sus códigos, con el mismo costo. Lo que no llegó queda <b>pendiente de llegar</b> (después cargás otra tanda o cerrás la compra). Cada prenda lleva su propio costo: lo que falta no se le suma. Si es algo que ya tenías, elegilo de la lista (🔁 reposición, mismo número).</div>'}
     ${lineas}
     <div class="sec-t">Resumen</div>
     <div class="tiles">${tile(tanda ? 'En esta tanda' : 'Recibidas / pedidas', tanda ? nAhora : `${t.recU} / ${t.pedU}`)}${tile('Faltan llegar', t.faltU ? `${t.faltU} u.` : '0', t.faltU ? 'c-pe' : 'c-ok', t.faltU ? 'no se cargan en el costo' : '')}${tile('% gastos sobre cada prenda', t.pctGasto ? pctTxt(t.pctGasto) : '—', 'c-gu', 'gasto ÷ lo pedido')}${tile('Venta estimada', fmtD(t.venta), 'c-ok')}</div>
@@ -1466,9 +1494,9 @@ function recepcionHTML(c) {
 function recibirDe(d) { const c = compraById(d.cid), l = lineaDe(c, d.lid), mo = l && l.modelos.find(x => x.k === d.k); return { c, l, mo }; }
 function rcNombre(d, el) {
   const { c, mo } = recibirDe(d); if (!mo) return;
-  const m = buscarModelo(el.value);
+  const m = buscarConVariante(el.value, mo.variante);
   if (m && mo.mid !== m.id && confirm(`Ya existe "${etiquetaModelo(m)}" (quedan ${totalModelo(m)}).\n\n¿Es reposición del mismo artículo?\nAceptar = se suma a ese modelo (mismo número).\nCancelar = es un modelo nuevo.`)) {
-    Object.assign(mo, { mid: m.id, repos: true, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico', precioVenta: num(mo.precioVenta) || num(m.precioVenta) });
+    Object.assign(mo, { mid: m.id, repos: true, nombre: m.nombre, variante: varTxt(m), categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico', precioVenta: num(mo.precioVenta) || num(m.precioVenta) });
   } else {
     mo.nombre = String(el.value || '').replace(/^#?\d+\s*·\s*/, '').replace(/\s*\(antes [^)]*\)$/, '').trim();
     if (mo.mid && (!m || m.id !== mo.mid) && !(modeloById(mo.mid) || {}).porLlegar) { mo.mid = null; mo.repos = false; }
@@ -1604,6 +1632,7 @@ function cambiarLinea(d, campo, v) {
   const { c, l } = lineaCtx(d); if (!l) return;
   if (campo === 'descripcion') { const t = String(v || '').trim(); if (!t) { toast('La descripción no puede quedar vacía'); render(); return; } l.descripcion = t; }
   else if (campo === 'qty') { const n = Math.max(0, parseInt(v, 10) || 0); if (!n && c.estado === 'pedida') { toast('Para sacarla usá ✕'); render(); return; } l.qty = n; if (c.tipo === 'local' && l.modelos[0]) { /* en local la cantidad sale de los talles */ } }
+  else if (campo === 'variante') { const vv = normVar(v); if (vv) l.variante = vv; else delete l.variante; (l.modelos || []).forEach(mo => { if (!mo.mid) mo.variante = vv; }); }
   else if (PRIV_L.includes(campo)) l[campo] = Math.max(0, num(v));
   guardarCtx(d); render();
 }
@@ -1650,7 +1679,7 @@ function histAdd(cid) {
   const g = k => { const el = document.getElementById('ha-' + k + '-' + cid); return el ? el.value.trim() : ''; };
   const desc = g('desc'), qty = parseInt(g('qty'), 10) || 0;
   if (!desc || qty < 1 || !num(g('preal'))) return toast('Completá descripción, cantidad y precio real');
-  c.lineas.push({ lid: uid('l'), descripcion: desc, qty, precioImp: num(g('pimp')), precioReal: num(g('preal')), reint: 0, modelos: [] });
+  c.lineas.push({ lid: uid('l'), descripcion: desc, ...(normVar(g('var')) ? { variante: normVar(g('var')) } : {}), qty, precioImp: num(g('pimp')), precioReal: num(g('preal')), reint: 0, modelos: [] });
   saveCompras(); toast('✓ Agregada al pedido'); render();
 }
 function borrarCompra(cid) {
@@ -1702,7 +1731,7 @@ function recortar(t, max, size, bold) {
 }
 function pdfImportador(c) {
   const W = 595, H = 842, M = 40, R = W - M;
-  const filas = c.lineas.map(l => ({ qty: +l.qty || 0, desc: l.descripcion, pu: num(l.precioImp), sub: num(l.precioImp) * (+l.qty || 0) }));
+  const filas = c.lineas.map(l => ({ qty: +l.qty || 0, desc: l.descripcion + (l.variante ? ' · ' + l.variante : ''), pu: num(l.precioImp), sub: num(l.precioImp) * (+l.qty || 0) }));
   const total = filas.reduce((s, f) => s + f.sub, 0), und = filas.reduce((s, f) => s + f.qty, 0);
   const plata = n => '$ ' + Math.round(n).toLocaleString('es-UY');
   const ROW = 21, Y0 = 690, Y0b = 770, YMIN = 110;
@@ -1807,7 +1836,7 @@ function exportCSV(src, tipo) {
     } else {
       filas.push(['Descripción', 'Pedidas', 'Recibidas', 'Faltantes', 'Reintegradas', 'P. importador (ARS)', 'P. real (ARS)', 'Costo (UYU)', 'Mín. venta (UYU)', 'Número', 'Modelo', 'Talles', 'P. venta (UYU)', 'Margen %']);
       c.lineas.forEach(l => {
-        const base = [l.descripcion, +l.qty || 0, l._rec, l._falt, +l.reint || 0, num(l.precioImp), num(l.precioReal), Math.round(l._costo), Math.round(l._min)];
+        const base = [l.descripcion + (l.variante ? ' · ' + l.variante : ''), +l.qty || 0, l._rec, l._falt, +l.reint || 0, num(l.precioImp), num(l.precioReal), Math.round(l._costo), Math.round(l._min)];
         if (!(l.modelos || []).length) filas.push(base.concat(['', '', '', '', '']));
         (l.modelos || []).forEach((mo, i) => { const m = mo.mid && modeloById(mo.mid); filas.push((i ? ['', '', '', '', '', '', '', '', ''] : base).concat([m ? m.num : '', m ? m.nombre : mo.nombre, tallesTxt(mo), num(mo.precioVenta), Math.round(num(mo._margen) * 10) / 10])); });
       });
@@ -1859,7 +1888,7 @@ function renderStock() {
   if (S.f === 'agot') L = L.filter(m => agotados(m).length);
   if (S.f === 'sinfoto') L = L.filter(m => T(m) > 0 && !fotosDe(m).length);
   if (S.cat) L = L.filter(m => m.categoria === S.cat);
-  if (q) L = L.filter(m => String(m.num) === q || norm(m.nombre).includes(q) || (m.alias || []).some(a => norm(a) === q) || variantesDe(m.id).some(s => norm(s.codigo) === q));
+  if (q) L = L.filter(m => String(m.num) === q || norm(m.nombre + ' ' + varTxt(m)).includes(q) || (m.alias || []).some(a => norm(a) === q) || variantesDe(m.id).some(s => norm(s.codigo) === q));
   L = [...L].sort((a, b) => (a.activo === false) - (b.activo === false) || b.num - a.num);
   const hay = L.length;
   L = L.slice(0, UI.stk.max || 80);
@@ -1870,7 +1899,7 @@ function renderStock() {
     const tall = variantesDe(m.id).filter(s => s.activo !== false).map(s => { const k = +s.stock || 0; return `<span class="tl${k <= 0 ? ' z' : ''}">${s.talle === 'U' ? '' : '<b>' + esc(s.talle) + '</b> '}${k}</span>`; }).join('');
     return `<tr class="${off ? 'off' : ''}">
       <td data-l="N°"><span class="cod">${esc(numTxt(m))}</span>${off ? ' <span class="chip">📦 archivado</span>' : !n ? ' <span class="chip li">sin stock</span>' : ''}</td>
-      <td data-l="" class="full"><b>${esc(m.nombre)}</b> <span class="muted small">${esc(m.categoria || '')}${+m.num && (m.alias || []).length ? ' · antes ' + esc(m.alias.join(', ')) : ''}</span>${ag.length ? ` <span class="chip pe">se acabó: ${esc(ag.map(talleTxt).join(', '))}</span>` : ''}${off ? '' : (() => { const e = estadoWeb(m); return e.k === 'sin' && !n ? '' : ` <span class="chip ${e.k === 'sin' ? 'li' : e.cls}">${e.txt}</span>`; })()}${m.porLlegar ? ' <span class="chip">por llegar</span>' : ''}</td>
+      <td data-l="" class="full"><b>${esc(m.nombre)}</b>${varTxt(m) ? ` <span class="chip ac">${esc(varTxt(m))}</span>` : ''} <span class="muted small">${esc(m.categoria || '')}${+m.num && (m.alias || []).length ? ' · antes ' + esc(m.alias.join(', ')) : ''}</span>${ag.length ? ` <span class="chip pe">se acabó: ${esc(ag.map(talleTxt).join(', '))}</span>` : ''}${off ? '' : (() => { const e = estadoWeb(m); return e.k === 'sin' && !n ? '' : ` <span class="chip ${e.k === 'sin' ? 'li' : e.cls}">${e.txt}</span>`; })()}${m.porLlegar ? ' <span class="chip">por llegar</span>' : ''}</td>
       <td data-l="Talles"><div class="tls">${tall || '—'}</div></td>
       <td data-l="Total" class="n"><b class="${n <= 0 ? 'c-li' : n <= 2 ? 'c-pe' : 'c-ok'}">${n}</b></td>
       <td data-l="P. venta" class="n">${fmtD(m.precioVenta)}</td>
@@ -1892,7 +1921,8 @@ function detalleModelo(m, costos) {
   }).join('');
   return `<div style="width:100%">
     ${off ? `<div class="alert pe">📦 Archivado${m.archivado ? ' el ' + fechaUY(m.archivado) : ''}: no aparece en Pedidos ni en Stock. El historial se conserva y el número no se vuelve a usar.</div><button class="b sm mt" data-act="stkReactivar" data-id="${id}">↩️ Volver a usar${+m.num ? '' : ' (recibe número nuevo)'}</button>` : `<div class="grid3">
-      <div class="full"><label class="lb">Nombre (con el color)</label><input id="sd-nom-${id}" value="${esc(m.nombre)}"></div>
+      <div class="full"><label class="lb">Nombre</label><input id="sd-nom-${id}" value="${esc(m.nombre)}"></div>
+      <div class="full"><label class="lb">Variante <span class="muted">(el color · opcional, vacío si no tiene)</span></label><div class="row"><input id="sd-var-${id}" class="grow" maxlength="20" value="${esc(varTxt(m))}" placeholder="ej: NEGRO" style="text-transform:uppercase"><button class="b sm" data-act="stkNuevaVar" data-id="${id}" title="El mismo artículo en otro color: sus propios talles, códigos y stock, con el mismo costo">+ Agregar variante</button></div>${(() => { const her = hermanas(m); return her.length ? `<div class="small muted mt">Otras variantes: ${her.map(h => `<button class="b sm gh" data-act="stkAbrir" data-id="${esc(h.id)}">${esc(numTxt(h))} · ${esc(varTxt(h) || 'sin variante')}</button>`).join(' ')}</div>` : ''; })()}</div>
       <div><label class="lb">Precio de venta</label><input id="sd-pv-${id}" type="number" inputmode="numeric" value="${num(m.precioVenta) || ''}"></div>
       <div><label class="lb">Categoría</label><select id="sd-cat-${id}">${optsCat(m.categoria)}</select></div>
       <div><label class="lb">Costo (última compra)</label><div class="mono" style="padding:10px 2px">${u ? fmt(u) + (num(m.precioVenta) ? ` · margen <span class="${margenCls((m.precioVenta - u) / m.precioVenta * 100)}">${pctTxt((m.precioVenta - u) / m.precioVenta * 100)}</span>` : ` · sugerido <b>${fmt(precioSugerido(u))}</b>`) + (vs.some(s => costos.provisorio && costos.provisorio.has(s.id)) ? ' <span class="chip pe" title="La importación todavía no llegó completa">provisorio</span>' : '') : '—'}</div></div>
@@ -1910,18 +1940,53 @@ function detalleModelo(m, costos) {
 function stkGuardar(mid) {
   const m = modeloById(mid); if (!m) return;
   const nombre = $('#sd-nom-' + mid).value.trim(); if (!nombre) return toast('El nombre no puede quedar vacío');
-  const pv = Math.max(0, num($('#sd-pv-' + mid).value)), cambio = nombre !== m.nombre || pv !== num(m.precioVenta);
+  const vr = normVar(($('#sd-var-' + mid) || {}).value), pv = Math.max(0, num($('#sd-pv-' + mid).value)), cambio = nombre !== m.nombre || vr !== varTxt(m) || pv !== num(m.precioVenta);
   if (!(pv > 0)) return toast('Poné el precio de venta (no puede ser 0)');
-  mutStock(() => { m.nombre = nombre; m.precioVenta = pv; m.categoria = $('#sd-cat-' + mid).value; sincronizarVariantes(m); });
+  const otro = (vr !== varTxt(m) || nombre !== m.nombre) && buscarModelo(nombre, vr);
+  if (otro && otro.id !== m.id && vr) return toast(`Ya existe ${otro.num} · ${nomVar(otro)}: elegí otra variante`, 3500);
+  mutStock(() => { m.nombre = nombre; if (vr) m.variante = vr; else delete m.variante; m.precioVenta = pv; m.categoria = $('#sd-cat-' + mid).value; sincronizarVariantes(m); });
   toast('✓ Guardado'); render(); pintarDatalist();
-  if (cambio) ofrecerReimpresion(m, 'Cambió el nombre o el precio');
+  if (cambio) ofrecerReimpresion(m, 'Cambió el nombre, la variante o el precio');
 }
-function stkAlta() {
+/** Las otras variantes (colores) del mismo artículo: mismo nombre y misma base. */
+function hermanas(m) {
+  const b = m.base || m.id;
+  return DB.modelos.filter(x => x.id !== m.id && x.activo !== false && ((x.base || x.id) === b || (norm(x.nombre) === norm(m.nombre) && (varTxt(x) || varTxt(m)) && x.categoria === m.categoria)));
+}
+/** "+ Agregar variante" desde la ficha: el mismo artículo en otro color, con sus talles. */
+function nuevaVarModal(mid) {
+  const m = modeloById(mid); if (!m) return;
+  const tipo = m.tipoTalle || 'unico';
+  showModal(`<h3>+ Variante de ${esc(m.nombre)}</h3>
+    <p class="small muted mb">Mismo artículo, otro color: lleva sus propios talles, códigos y stock. El costo y el precio son los del artículo.${varTxt(m) ? '' : ' Si este artículo ya es de un color, ponéselo también en su ficha (Variante).'}</p>
+    <label class="lb">Variante (el color)</label><input id="nv-var" maxlength="20" placeholder="ej: GRIS" style="text-transform:uppercase">
+    <label class="lb mt">Cantidades por talle</label>${gridForm('nv', tipo)}
+    <div class="row mt"><button class="b ok" data-act="stkNuevaVarOk" data-id="${esc(m.id)}">✓ Crear variante</button><button class="b gh" data-act="closeModal">Cancelar</button></div>`);
+  setTimeout(() => { const e = $('#nv-var'); if (e) e.focus(); }, 50);
+}
+function nuevaVarOk(mid) {
+  const m = modeloById(mid); if (!m) return;
+  const vr = normVar($('#nv-var').value);
+  if (!vr) return toast('Poné la variante (ej: GRIS)');
+  if (vr === varTxt(m) || buscarModelo(m.nombre, vr)) return toast(`Ya existe ${m.nombre} · ${vr}`);
+  const talles = {}; $$('[data-tq="nv"]').forEach(i => { const q = Math.max(0, parseInt(i.value, 10) || 0); if (q) talles[i.dataset.t] = q; });
+  const etq = []; let n;
+  mutStock(() => {
+    n = crearModelo({ nombre: m.nombre, variante: vr, categoria: m.categoria, tipoTalle: m.tipoTalle, precioVenta: m.precioVenta, base: m.base || m.id });
+    if (!Object.keys(talles).length) asegurarVariante(n, (m.tipoTalle || 'unico') === 'unico' ? 'U' : TALLES[m.tipoTalle][0]);
+    for (const [t, q] of Object.entries(talles)) { const s = asegurarVariante(n, t); mov(s.id, q, 'ajuste', 'alta'); etq.push({ sid: s.id, qty: q }); }
+    sincronizarVariantes(n);
+  });
+  closeModal(); UI.stk.ab = n.id; pintarDatalist(); render();
+  if (etq.length) abrirEtiquetas(etq, `✓ ${n.num} · ${nomVar(n)} en el stock`); else toast(`✓ ${n.num} · ${nomVar(n)} creada`);
+}
+function stkAlta(otra) {
   const err = m => { $('#sa-err').textContent = m || ''; };
   err('');
   const f = leerForm('sa');
-  if (!f.nombre) return err('Poné el nombre de la prenda (con el color).');
+  if (!f.nombre) return err('Poné el nombre de la prenda.');
   let m = f.mid && modeloById(f.mid);
+  if (!m && buscarModelo(f.nombre, f.variante)) return err(f.variante ? `Ya existe ${f.nombre} · ${f.variante}: elegilo de la lista (reposición) o cambiá la variante.` : 'Ya existe un artículo con ese nombre: elegilo de la lista (reposición) o poné una variante (el color).');
   if (!(num(f.precioVenta) > 0) && !(m && num(m.precioVenta) > 0)) return err('Poné el precio de venta (no puede ser 0).');
   if (!m && !f.unidades && !confirm('No cargaste cantidades: el modelo se crea con stock 0. ¿Seguir?')) return;
   const etq = [];
@@ -1931,9 +1996,11 @@ function stkAlta() {
     for (const [t, q] of Object.entries(f.talles)) { const s = asegurarVariante(m, t); mov(s.id, q, 'ajuste', 'alta'); etq.push({ sid: s.id, qty: q }); }
     sincronizarVariantes(m);
   });
-  limpiarForm('sa'); pintarDatalist(); render();
-  if (etq.length) abrirEtiquetas(etq, `✓ ${m.num} · ${m.nombre} (${f.unidades} u.) en el stock`);
-  else toast(`✓ ${m.num} · ${m.nombre} creado`);
+  limpiarForm('sa', otra); pintarDatalist(); render();
+  if (otra) { ETQ_LOTE.push(...etq); toast(`✓ ${m.num} · ${nomVar(m)} (${f.unidades} u.) · cargá la otra variante`); return; }
+  const todo = ETQ_LOTE.splice(0).concat(etq);
+  if (todo.length) abrirEtiquetas(todo, `✓ ${m.num} · ${nomVar(m)} (${f.unidades} u.) en el stock`);
+  else toast(`✓ ${m.num} · ${nomVar(m)} creado`);
 }
 
 // ─── AJUSTE Y CONTEO (USO-01) ─────────────────────────────────
@@ -2018,9 +2085,10 @@ function aplicarConteo() {
 /** Etiqueta chica de la prenda (impresora.js): código de 4 cifras, código de barras "P0001", talle y precio. */
 function etqPrendaHTML(s) {
   const m = modeloById(s.modeloId) || {};
-  return etqPrendaChicaHTML({ codigo: s.codigo, talle: s.talle, precio: num(m.precioVenta || s.precioVenta) });
+  return etqPrendaChicaHTML({ codigo: s.codigo, talle: s.talle, precio: num(m.precioVenta || s.precioVenta), nombre: m.nombre || String(s.descripcion || '').replace(/ (T\.|·).*$/, ''), variante: varTxt(m) });
 }
 let ETQ = [];
+let ETQ_LOTE = [];   // etiquetas de las variantes cargadas con "+ Agregar variante" (salen todas juntas con la última)
 /** Ventana para elegir cuántas etiquetas de cada talle imprimir. items: [{ sid, qty }] */
 function abrirEtiquetas(items, titulo) {
   const junt = new Map();
@@ -2035,7 +2103,7 @@ function pintarEtiquetas(titulo) {
   showModal(`${titulo ? `<div class="alert ok mb">${esc(titulo)}</div>` : ''}<h3>🏷️ Etiquetas de prenda</h3>
     <p class="small muted mb">Una por unidad, para pegarle a cada prenda. Ajustá las cantidades si hace falta (0 = no imprimir).</p>
     ${sinPv ? `<div class="alert pe mb">⚠️ ${sinPv} sin precio de venta: salen sin precio.</div>` : ''}
-    <div style="max-height:46vh;overflow-y:auto">${ETQ.map((e, i) => { const s = stockById(e.sid), m = modeloById(s.modeloId); return `<div class="vt"><span class="cod">${esc(s.codigo)}</span><span class="grow small">${esc(m ? m.nombre : s.descripcion)}${s.talle !== 'U' ? ' · <b>' + esc(s.talle) + '</b>' : ''}</span><input class="in-xs" type="number" inputmode="numeric" min="0" data-eti="${i}" value="${e.qty}"></div>`; }).join('')}</div>
+    <div style="max-height:46vh;overflow-y:auto">${ETQ.map((e, i) => { const s = stockById(e.sid), m = modeloById(s.modeloId); return `<div class="vt"><span class="cod">${esc(s.codigo)}</span><span class="grow small">${esc(m ? m.nombre : s.descripcion)}${m && (varTxt(m) || s.talle !== 'U') ? ' · <b>' + esc([varTxt(m), s.talle === 'U' ? '' : s.talle].filter(Boolean).join(' ')) + '</b>' : ''}</span><input class="in-xs" type="number" inputmode="numeric" min="0" data-eti="${i}" value="${e.qty}"></div>`; }).join('')}</div>
     <div class="small muted mt">Impresora: ${esc(impChicoTxt())} (se cambia en ⚙️ Config).</div>
     <div class="row mt"><button class="b pri" data-act="etqImprimir">🖨️ Imprimir ${total} etiqueta${total === 1 ? '' : 's'}</button><button class="b gh" data-act="closeModal">Ahora no</button></div>`);
   $('#mbox').dataset.tipo = 'etq';
@@ -2362,7 +2430,7 @@ const ACT = {
   lkOlvide: () => olvideCodigo(),
   bloquear: () => bloquear(false),
   addImp: () => agregarLineaImp(),
-  addLocal: () => agregarLocal(),
+  addLocal: d => agregarLocal(!!d.otra),
   guardarImp: () => guardarPedido(),
   guardarLocal: () => guardarLocal(),
   formSinRepos: d => { FORM[d.px].mid = null; pintarFormModelo(d.px, true); },
@@ -2381,7 +2449,7 @@ const ACT = {
   delCompra: d => borrarCompra(d.cid),
   rcAbrir: d => { UI.recibir = d.cid; render(); pintarDatalist(); },
   rcCerrar: () => { UI.recibir = null; render(); },
-  rcAddMo: d => { const { c, l } = recibirDe(d); if (!l) return; const ult = l.modelos[l.modelos.length - 1]; l.modelos.push(modeloVacio(l, ult ? { categoria: ult.categoria, tipoTalle: ult.tipoTalle, precioVenta: ult.precioVenta } : {})); saveCompras(); render(); },
+  rcAddMo: d => { const { c, l } = recibirDe(d); if (!l) return; const ult = l.modelos[l.modelos.length - 1]; l.modelos.push(modeloVacio(l, ult ? { nombre: ult.nombre || l.sugerido || l.descripcion, variante: '', categoria: ult.categoria, tipoTalle: ult.tipoTalle, precioVenta: ult.precioVenta } : { variante: '' })); saveCompras(); render(); setTimeout(() => { const ins = $$('[data-chg="rcVar"][data-lid="' + l.lid + '"]'); const el = ins[ins.length - 1]; if (el) el.focus(); }, 50); },
   rcDelMo: d => { const { l, mo } = recibirDe(d); if (!mo) return; if (unidadesDe(mo) && !confirm('¿Quitar este color con sus cantidades?')) return; l.modelos = l.modelos.filter(x => x !== mo); saveCompras(); render(); },
   rcSinRepos: d => { const { mo } = recibirDe(d); if (!mo) return; mo.mid = null; mo.repos = false; saveCompras(); render(); },
   rcOk: d => confirmarRecepcion(d.cid),
@@ -2419,6 +2487,8 @@ const ACT = {
   cntBorrar: () => { if (confirm('¿Borrar lo que llevás contado?')) { conteoGuardar({}); abrirConteo(); } },
   stkAbrir: d => { UI.stk.ab = UI.stk.ab === d.id ? null : d.id; render(); },
   stkGuardar: d => stkGuardar(d.id),
+  stkNuevaVar: d => nuevaVarModal(d.id),
+  stkNuevaVarOk: d => nuevaVarOk(d.id),
   stkTalle: d => {
     const m = modeloById(d.id), t = ($('#sd-nt-' + d.id) || {}).value; if (!m || !t) return;
     mutStock(() => { asegurarVariante(m, t); sincronizarVariantes(m); });
@@ -2436,7 +2506,7 @@ const ACT = {
     mutStock(() => { activar(m); variantesDe(m.id).forEach(s => { s.activo = true; }); sincronizarVariantes(m); });
     toast(`✓ ${m.num} · ${m.nombre} vuelve a estar en uso`); render(); pintarDatalist();
   },
-  stkAlta: () => stkAlta(),
+  stkAlta: d => stkAlta(!!d.otra),
   vtLiveSel: d => { UI.vt.live = d.id; render(); window.scrollTo(0, 0); },
   cambiarCodigo: () => cambiarCodigo(),
   promoNueva: () => promoForm(null),
@@ -2470,10 +2540,21 @@ const CHG = {
   formTipo: (d, el) => pintarFormModelo(d.px, true),
   lnDesc: (d, el) => cambiarLinea(d, 'descripcion', el.value),
   lnQty: (d, el) => cambiarLinea(d, 'qty', el.value),
+  lnVar: (d, el) => cambiarLinea(d, 'variante', el.value),
   lnPrecio: (d, el) => cambiarLinea(d, d.f, el.value),
   moPv: (d, el) => cambiarPv(d, el.value),
   lnPv: (d, el) => pvDeLinea(d, el.value),
   rcNom: (d, el) => rcNombre(d, el),
+  rcVar: (d, el) => {
+    const { l, mo } = recibirDe(d); if (!mo) return;
+    mo.variante = normVar(el.value); el.value = mo.variante;
+    if (mo.variante && l.modelos.some(x => x !== mo && norm(x.nombre) === norm(mo.nombre) && normVar(x.variante) === mo.variante)) toast(`⚠️ Ya hay otro ${mo.nombre} · ${mo.variante} en esta línea`, 3500);
+    if (!mo.mid || (modeloById(mo.mid) || {}).porLlegar) {
+      const m = buscarModelo(mo.nombre, mo.variante);
+      if (m && m.id !== mo.mid && !m.porLlegar && confirm(`Ya existe "${etiquetaModelo(m)}" (quedan ${totalModelo(m)}).\n\n¿Es reposición?\nAceptar = se suma a ese modelo (mismo número).\nCancelar = es un modelo nuevo.`)) Object.assign(mo, { mid: m.id, repos: true, nombre: m.nombre, categoria: m.categoria, tipoTalle: m.tipoTalle || 'unico', precioVenta: num(mo.precioVenta) || num(m.precioVenta) });
+    }
+    saveCompras(); render();
+  },
   rcCat: (d, el) => { const { mo } = recibirDe(d); if (mo) { mo.categoria = el.value; saveCompras(); } },
   rcTipo: (d, el) => { const { mo } = recibirDe(d); if (!mo) return; mo.tipoTalle = el.value; const ok = new Set(TALLES[el.value]); ['talles', 'tanda'].forEach(k => Object.keys(mo[k] || {}).forEach(t => { if (!ok.has(t)) delete mo[k][t]; })); saveCompras(); render(); },
   rcTalle: (d, el) => { const { c, mo } = recibirDe(d); if (!mo) return; const k = c.estado === 'recibida' ? 'tanda' : 'talles'; mo[k] = mo[k] || {}; const q = Math.max(0, parseInt(el.value, 10) || 0); if (q) mo[k][d.t] = q; else delete mo[k][d.t]; saveCompras(); render(); },
