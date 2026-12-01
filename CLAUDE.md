@@ -29,7 +29,7 @@ En cada publicación:
 
 ## Cómo está armado el código
 - `index.html` y `gestion.html` se editan **directo**.
-- Orden de carga en Pedidos: `vendor/supabase` → `version.js` → `negocio.js` → `impresora.js` → `nube.js` → script de `index.html` → `despacho.js` → `pagos.js` → `vendor/qrcode` → `escaner.js` → `etiquetas.js` → `live.js` → `promos.js` → `pedidos4.js` → `mabel.js` → `mabeltab.js` → `stock.js` → `ventas.js`. Gestión: `vendor/supabase` → `qrcode` → `version.js` → `negocio.js` → `impresora.js` → `promos.js` → `nube.js` → script de `gestion.html`.
+- Orden de carga en Pedidos: `vendor/supabase` → `version.js` → `talles.js` → `negocio.js` → `impresora.js` → `nube.js` → script de `index.html` → `despacho.js` → `pagos.js` → `vendor/qrcode` → `escaner.js` → `etiquetas.js` → `live.js` → `promos.js` → `pedidos4.js` → `mabel.js` → `mabeltab.js` → `stock.js` → `ventas.js`. Gestión: `vendor/supabase` → `qrcode` → `version.js` → `talles.js` → `negocio.js` → `impresora.js` → `promos.js` → `nube.js` → script de `gestion.html`.
 - Los `.js` **extienden** lo anterior: `const _x = f; f = function () { _x(); … }` y `Object.assign(ACT, {…})`. Antes de arreglar algo, buscá la última definición.
 - Botones: `data-act` → `ACT`, `data-chg` → `CHG`, `data-inp` → `INP`.
 - Nombres internos heredados (`emma_…` en `put()`/localStorage, `EMMA_VERSION`, tabla `clientas`, columna `clienta_id`, ajustes `emma.stock_mov`) quedan así: no se ven. Los textos visibles dicen "cliente" (es ropa de hombre).
@@ -67,7 +67,7 @@ En cada publicación:
 ## Datos del negocio
 - `negocio.js`: nombre, nombre en etiquetas, tarifa, recargo de Mercado Pago (10%), nombres de cuentas de cobro, horarios. Lo que se guarda en ⚙️ Config gana (`config.negocio` = { nombre, marca, tel, rut, ciudad }, `config.tarifaEnvio`, `config.mpRecargo`, `config.cuentasPago`).
 - Etiqueta de agencia 10×15: logo de Distrito YF (`ETQ_IMG.logo`, negro). Íconos de la app: monograma YF blanco sobre negro.
-- Categorías y talles (en `gestion.html`): `CATEGORIAS`, `TALLES` (letras S–XXXL, números 38–50, único) y `ORDEN_T` en `pedidos4.js`.
+- Categorías en `gestion.html` (`CATEGORIAS`). **Talles: una sola lista en `talles.js`** (`TALLES`: letras S–XXXL, números 32–60, único; `TIPO_TXT`; `ordenTalle`/`compararTalles` ordenan letras y después números por valor). La cargan Gestión, Pedidos y el catálogo (`../talles.js`). Fila "Del talle… al… cantidad… Aplicar" (`rangoHTML`) arriba de cada grilla de talles: formularios (`rangoForm`) y cada color en Recibir/otra tanda (`rcRango`).
 - Pruebas en la base real: la base es de prueba hasta que se cargue mercadería real. Borrar solo por id lo de prueba; nunca tocar `config.gestionAcceso` (es el código de acceso de Gestión).
 
 ## Cómo probar sin tocar la base

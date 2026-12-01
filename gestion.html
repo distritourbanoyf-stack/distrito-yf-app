@@ -377,6 +377,7 @@ header .nube{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 <script src="vendor/supabase-2.45.4.js"></script>
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="version.js"></script>
+<script src="talles.js"></script>
 <script src="negocio.js"></script>
 <script src="impresora.js"></script>
 <script src="promos.js"></script>
@@ -498,10 +499,8 @@ async function verificar(key, check) { try { return (await descifrar(check, key)
 // Variante = un talle del modelo: es la fila de stock que vende Pedidos (código "142-M", o "142" si es talle único).
 const CATEGORIAS = ['Remera', 'Camisa', 'Chomba', 'Pantalón', 'Jean', 'Bermuda', 'Buzo', 'Campera', 'Hilo/Sweater', 'Conjunto', 'Accesorio', 'Otro'];
 const LETRA_CAT = { R: 'Remera', J: 'Jean', S: 'Bermuda', B: 'Buzo', C: 'Conjunto' };
-const TALLES = { letras: ['S', 'M', 'L', 'XL', 'XXL', 'XXXL'], numeros: ['38', '40', '42', '44', '46', '48', '50'], unico: ['U'] };
-const TIPO_TXT = { letras: 'Letras (S–XXXL)', numeros: 'Números (38–50)', unico: 'Talle único' };
+// TALLES, TIPO_TXT y ordenTalle vienen de talles.js (la misma lista en Gestión, Pedidos y el catálogo)
 const talleTxt = t => t === 'U' ? 'Único' : t;
-const ordenTalle = t => { for (const k in TALLES) { const i = TALLES[k].indexOf(t); if (i >= 0) return i; } return 99; };
 
 const modeloById = id => DB.modelos.find(m => m.id === id);
 const modeloByNum = n => DB.modelos.find(m => +m.num === +n);
@@ -1022,8 +1021,21 @@ const tallesTxt = mo => Object.entries(mo.talles || {}).filter(([, q]) => +q > 0
 
 // ── Formulario de modelo (Compra local y Agregar artículo en Stock) ──
 const FORM = { al: { mid: null }, sa: { mid: null } };
+/** Fila "Del talle [36] al [46] · cantidad [2] · Aplicar": pone esa cantidad en todos los talles del rango. */
+function rangoHTML(id, tipo, act, attrs) {
+  const tl = TALLES[tipo] || []; if (tl.length < 2) return '';
+  const op = sel => tl.map(t => `<option value="${esc(t)}"${t === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  return `<div class="row small mt rng" style="gap:6px;align-items:center">Del talle <select id="${id}-d" style="width:auto">${op(tl[0])}</select> al <select id="${id}-h" style="width:auto">${op(tl[tl.length - 1])}</select> · cantidad <input id="${id}-q" class="in-xs" type="number" inputmode="numeric" min="0" placeholder="0" style="width:64px"> <button type="button" class="b sm" data-act="${act}" data-rid="${esc(id)}" data-tipo="${tipo}" ${attrs || ''}>Aplicar</button></div>`;
+}
+/** Talles del rango elegido en esa fila, con su cantidad. */
+function leerRango(id, tipo) {
+  const tl = TALLES[tipo] || [], d = tl.indexOf(($('#' + id + '-d') || {}).value), h = tl.indexOf(($('#' + id + '-h') || {}).value);
+  const q = Math.max(0, parseInt(($('#' + id + '-q') || {}).value, 10) || 0);
+  if (d < 0 || h < 0) return null;
+  return { talles: tl.slice(Math.min(d, h), Math.max(d, h) + 1), q };
+}
 function gridForm(px, tipo, valores) {
-  return `<div class="tg">${TALLES[tipo].map(t => `<label class="tq"><span>${tipo === 'unico' ? 'Cantidad' : t}</span><input type="number" inputmode="numeric" min="0" id="${px}-t-${t}" data-tq="${px}" data-t="${t}" data-enter="${px === 'al' ? 'addLocal' : 'stkAlta'}" value="${valores && valores[t] ? valores[t] : ''}" placeholder="0"></label>`).join('')}</div>`;
+  return rangoHTML(px + '-rg', tipo, 'rangoForm', `data-px="${px}"`) + `<div class="tg">${TALLES[tipo].map(t => `<label class="tq"><span>${tipo === 'unico' ? 'Cantidad' : t}</span><input type="number" inputmode="numeric" min="0" id="${px}-t-${t}" data-tq="${px}" data-t="${t}" data-enter="${px === 'al' ? 'addLocal' : 'stkAlta'}" value="${valores && valores[t] ? valores[t] : ''}" placeholder="0"></label>`).join('')}</div>`;
 }
 function pintarFormModelo(px, keep) {
   const tipo = $('#' + px + '-tipo').value || 'letras', vals = {};
@@ -1336,7 +1348,7 @@ function entrarModelos(c, lineas) {
         if (mo.tipoTalle && m.tipoTalle !== mo.tipoTalle && mo.tipoTalle !== 'unico') m.tipoTalle = mo.tipoTalle;
       }
       mo.nombre = m.nombre; mo.categoria = m.categoria; if (!num(mo.precioVenta)) mo.precioVenta = num(m.precioVenta);
-      for (const [t, q] of Object.entries(mo.talles || {})) {
+      for (const [t, q] of Object.entries(mo.talles || {}).sort((a, b) => ordenTalle(a[0]) - ordenTalle(b[0]))) {
         if (!(+q > 0)) continue;
         const s = asegurarVariante(m, t);
         mov(s.id, +q, 'compra', c.id);
@@ -1473,6 +1485,7 @@ function recepcionHTML(c) {
             <div><label class="lb">Precio de venta${!num(mo.precioVenta) && l._sug ? ` <button type="button" class="b sm gh" style="padding:1px 6px" data-act="rcSug" ${a} data-v="${l._sug}">usar ${fmt(l._sug)}</button>` : ''}</label>${inNum('', 'rp-' + ix, 'moPv', a, mo.precioVenta, l._sug ? 'sugerido ' + l._sug : '$ venta')}</div>
           </div>
           ${tanda ? '<div class="small muted mt">Cargá lo que llegó <b>en esta tanda</b> (abajo de cada talle, lo que ya había llegado).</div>' : ''}
+          ${rangoHTML('rr-' + ix, mo.tipoTalle || 'unico', 'rcRango', a)}
           <div class="tg mt">${TALLES[mo.tipoTalle || 'unico'].map(tt => `<label class="tq"><span>${mo.tipoTalle === 'unico' ? 'Cantidad' : tt}</span><input type="number" inputmode="numeric" min="0" id="rq-${ix}-${tt}" data-chg="rcTalle" data-t="${tt}" ${a} value="${campo(mo)[tt] || ''}" placeholder="0">${tanda ? `<small class="muted" style="font-weight:500">ya ${+(mo.talles || {})[tt] || 0}</small>` : ''}</label>`).join('')}</div>
           ${mo._margen ? `<div class="small mt">Margen: <b class="${margenCls(mo._margen)}">${pctTxt(mo._margen)}</b></div>` : ''}
         </div>`;
@@ -2488,6 +2501,22 @@ const ACT = {
   stkAbrir: d => { UI.stk.ab = UI.stk.ab === d.id ? null : d.id; render(); },
   stkGuardar: d => stkGuardar(d.id),
   stkNuevaVar: d => nuevaVarModal(d.id),
+  rangoForm: d => {
+    const r = leerRango(d.rid, d.tipo); if (!r) return;
+    if (!r.q && !confirm(`¿Borrar las cantidades del ${r.talles[0]} al ${r.talles[r.talles.length - 1]}?`)) return;
+    r.talles.forEach(t => { const el = $('#' + d.px + '-t-' + t); if (el) el.value = r.q || ''; });
+    if (d.px === 'al') previewLocal();
+    toast(r.q ? `✓ ${r.q} en cada talle del ${r.talles[0]} al ${r.talles[r.talles.length - 1]} (${r.q * r.talles.length} u.)` : '✓ Cantidades borradas');
+  },
+  rcRango: d => {
+    const { c, mo } = recibirDe(d); if (!mo) return;
+    const r = leerRango(d.rid, d.tipo); if (!r) return;
+    const k = c.estado === 'recibida' ? 'tanda' : 'talles'; mo[k] = mo[k] || {};
+    if (!r.q && !confirm(`¿Borrar las cantidades del ${r.talles[0]} al ${r.talles[r.talles.length - 1]}?`)) return;
+    r.talles.forEach(t => { if (r.q) mo[k][t] = r.q; else delete mo[k][t]; });
+    saveCompras(); render();
+    toast(r.q ? `✓ ${r.q} en cada talle del ${r.talles[0]} al ${r.talles[r.talles.length - 1]} (${r.q * r.talles.length} u.)` : '✓ Cantidades borradas');
+  },
   stkNuevaVarOk: d => nuevaVarOk(d.id),
   stkTalle: d => {
     const m = modeloById(d.id), t = ($('#sd-nt-' + d.id) || {}).value; if (!m || !t) return;
