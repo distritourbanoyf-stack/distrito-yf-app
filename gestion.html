@@ -416,7 +416,7 @@ let _uidN = 0;
 const uid = p => p + Date.now().toString(36) + (_uidN++).toString(36) + Math.random().toString(36).slice(2, 5);
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 const pctTxt = n => (Math.round(n * 10) / 10).toLocaleString('es-UY') + '%';
-const margenCls = m => !m ? 'muted' : m >= 40 ? 'c-ok' : m >= 25 ? 'c-pe' : 'c-li';
+const margenCls = m => !m ? 'muted' : m >= 60 ? 'c-ok' : m >= 45 ? 'c-pe' : 'c-li';
 function descargar(contenido, nombre, tipo) {
   const blob = new Blob([contenido], { type: tipo });
   const url = URL.createObjectURL(blob);
@@ -619,8 +619,8 @@ const llegadasLinea = l => unidadesLinea(l) + (l.modelos || []).reduce((n, mo) =
 const faltaLinea = l => Math.max(0, (+l.qty || 0) - llegadasLinea(l) - (+l.reint || 0));
 /** Importación "Recibida en parte": ya entró algo y todavía falta (hasta que llegue todo o se cierre). */
 const compraAbierta = c => !!(c && c.tipo !== 'local' && c.estado === 'recibida' && c.abierta && !c.cerrada);
-/** Precio sugerido para algo sin precio: costo ÷ 0,6 (margen mínimo 40 %), redondeado hacia arriba a los 10 pesos. */
-const precioSugerido = costo => costo > 0 ? Math.ceil(costo / 0.6 / 10) * 10 : 0;
+/** Precio sugerido para algo sin precio: costo ÷ 0,4 (margen mínimo 60 %), redondeado hacia arriba a los 10 pesos. */
+const precioSugerido = costo => costo > 0 ? Math.ceil(costo / 0.4 / 10) * 10 : 0;
 function modeloVacio(l, extra) { return Object.assign({ k: uid('k'), mid: null, nombre: l ? (l.sugerido || l.descripcion) : '', categoria: (l && l.cat) || 'Remera', tipoTalle: (l && l.tt) || 'letras', talles: {}, precioVenta: 0, repos: false }, extra || {}); }
 
 /** Compra del formato anterior (artículos con código de stock) → líneas con un modelo de talle único. */
@@ -762,7 +762,7 @@ function calcCompra(c, comoRecibida) {
   t.pctGasto = pct * 100; t.cerrada = cerrada;
   for (const l of c.lineas) {
     l._costo = l._base ? l._base * (1 + pct) : 0;
-    l._min = l._costo ? l._costo / 0.6 : 0; // mínimo = 40% de ganancia sobre la venta
+    l._min = l._costo ? l._costo / 0.4 : 0; // mínimo = 60% de ganancia sobre la venta
     l._sug = precioSugerido(l._costo);
     const u = imp && !recib ? (+l.qty || 0) : l._rec;
     t.costo += u * l._costo;
@@ -1052,13 +1052,13 @@ function previewImp() {
   if (!blue || !uyu || !preal) { $('#ai-prev').innerHTML = preal ? '<div class="prev muted">Cargá el dólar blue y el dólar en pesos para ver el costo.</div>' : ''; return; }
   const base = preal / blue * uyu, val = d.lineas.reduce((s, l) => s + num(l.precioReal) / blue * uyu * (+l.qty || 0), 0) + base * qty;
   const cf = base * (1 + (val ? num(d.costoImp) / val : 0));
-  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo (40%): <b class="c-pe">${fmt(cf / 0.6)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(cf))}</b></span></div>`;
+  $('#ai-prev').innerHTML = `<div class="prev"><span>Costo unitario aprox.: <b class="c-ok">${fmt(cf)}</b></span><span>Precio mínimo (60%): <b class="c-pe">${fmt(cf / 0.4)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(cf))}</b></span></div>`;
 }
 function previewLocal() {
   const pc = num($('#al-pcomp').value), pv = num($('#al-pv').value);
   if (!pc) { $('#al-prev').innerHTML = ''; return; }
   const m = pv > 0 ? (pv - pc) / pv * 100 : 0;
-  $('#al-prev').innerHTML = `<div class="prev"><span>Precio mínimo (40%): <b class="c-pe">${fmt(pc / 0.6)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(pc))}</b></span>${pv ? `<span>Margen: <b class="${margenCls(m)}">${pctTxt(m)}</b></span>` : ''}</div>`;
+  $('#al-prev').innerHTML = `<div class="prev"><span>Precio mínimo (60%): <b class="c-pe">${fmt(pc / 0.4)}</b></span><span>Sugerido: <b>${fmt(precioSugerido(pc))}</b></span>${pv ? `<span>Margen: <b class="${margenCls(m)}">${pctTxt(m)}</b></span>` : ''}</div>`;
 }
 function agregarLineaImp() {
   const g = k => $('#ai-' + k).value.trim(), err = m => { $('#ai-err').textContent = m || ''; };
