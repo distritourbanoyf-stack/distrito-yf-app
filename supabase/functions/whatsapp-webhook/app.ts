@@ -465,13 +465,15 @@ async function pendienteMasNuevo(telKey: string) {
 }
 async function procesar(telKey: string, wa: string, opts: { dry?: boolean; esperar?: boolean; desdeRepaso?: boolean } = {}) {
   if (opts.esperar !== false) {
-    await sleep(4000);
+    // Distrito (3/12): espera a que el cliente termine de escribir (ESPERA_MS, 8 s por defecto) para contestar todo junto.
+    const ESP = Math.min(20000, Math.max(2000, +ENV('ESPERA_MS') || 8000));
+    await sleep(ESP);
     for (let i = 0; i < 6; i++) {
       const t = await pendienteMasNuevo(telKey);
       if (!t) break;
       const edad = Date.now() - t;
-      if (edad >= 4000) break;
-      await sleep(4000 - edad + 300);
+      if (edad >= ESP) break;
+      await sleep(ESP - edad + 300);
     }
   }
   let ultima: any = { respuesta: null, motivo: 'sin mensajes pendientes' };
