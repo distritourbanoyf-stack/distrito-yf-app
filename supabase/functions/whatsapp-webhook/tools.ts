@@ -1441,6 +1441,18 @@ async function moverUno(stockId: string, cantidad: number, motivo: string, ref: 
   if (error) throw new Error('mover_stock: ' + error.message);
 }
 // Distrito (3/12): aviso al dueño por WhatsApp (ajuste AVISO_PEDIDOS = números separados por coma). Nunca frena el pedido.
+// Distrito (3/12): nombre del cliente para el pedido (reemplaza el "Web 0…" de la ficha).
+export async function guardarNombre(ctx: Ctx, nombre: string) {
+  const n = String(nombre || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (n.length < 2) return { ok: false, que_hacer: 'Falta el nombre: preguntá "¿A nombre de quién anoto el pedido?"' };
+  const row = ctx.clienta;
+  if (!row?.id) return { ok: false, que_hacer: 'Todavía no hay ficha: primero creá el pedido.' };
+  const datos = { ...(row.datos || {}), nombre: n };
+  const { error } = await sb.from('clientas').update({ datos, actualizado: new Date().toISOString() }).eq('id', row.id);
+  if (error) return { ok: false, error: error.message };
+  ctx.clienta = { ...row, datos };
+  return { ok: true, nombre: n, que_hacer: 'Nombre guardado. No lo repitas: seguí con el paso que corresponde.' };
+}
 export async function avisarDueno(texto: string) {
   try {
     const { data } = await sb.from('mabel_ajustes').select('clave,valor').in('clave', ['AVISO_PEDIDOS', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_API_BASE']);
@@ -1613,8 +1625,8 @@ export async function crearPedidoWeb(ctx: Ctx, a: any = {}) {
         + (leido.raras.length ? 'que lo que escribió aparte (no_entendidas) no entra: se pide eligiendo en el catálogo; ' : '')
         + (junto ? junto.que_decir
           : (plan.modo === 'despachado' ? 'que este pedido sale aparte del que ya tiene en camino, con su propio envío (si es cadetería, con su costo; si pide juntarlo igual con el otro, no lo prometas: pasá al equipo, entrega); ' : '')
-            + 'el total por transferencia (total), que tiene para pagar hasta ' + horaPlazoTxt(hasta) + ' y que si no, la ropa se libera; y las cuentas tal cual FORMAS DE PAGO. ')
-        + 'Mercado Pago (con recargo) solo si lo pide. ' + (junto?.entrega_copiada ? 'La entrega ya quedó cargada (la misma del pedido del vivo): no la preguntes. ' : 'No preguntes la entrega todavía: la pedís cuando mande el comprobante. ') + 'No digas número de pedido ni nombres de herramientas.',
+            + 'el total por transferencia (total), que tiene para pagar hasta ' + horaPlazoTxt(hasta) + ' (la reserva dura 2 horas; después se liberan las prendas) y preguntá cómo abona: transferencia Prex o Mercado Pago (10% de recargo). Todavía NO pases la cuenta ni el link: esperá a que elija. ')
+        +  + (junto?.entrega_copiada ? 'La entrega ya quedó cargada (la misma del pedido del vivo): no la preguntes. ' : 'No preguntes la entrega todavía: la pedís cuando mande el comprobante. ') + 'No digas número de pedido ni nombres de herramientas.',
     };
   } catch (e) {
     await devolver();
@@ -1741,6 +1753,7 @@ export const HERRAMIENTAS = [
   { name: 'confirmar_pedido', description: 'Marca confirmados sus pedidos del vivo más reciente (últimos 3 días). Sin parámetros.', input_schema: { type: 'object', properties: {} } },
   { name: 'pasar_a_yanaina', description: 'Deja la conversación para el equipo con el motivo en una línea. Devuelve la frase para la clienta.', input_schema: { type: 'object', properties: { motivo: { type: 'string' }, categoria: { type: 'string', enum: CATEGORIAS, description: 'Obligatoria. pedido = problema con el pedido (desconoce la compra, prenda de más o de menos, mal anotado, reclamo, cancelar o sacar una prenda, número sin pedido que no se pudo vincular) · pago = comprobantes, faltantes, plazo para pagar, pedidos viejos sin marcar pago · entrega = cadetería, agencia, retiro, día de salida, juntar paquetes · cambio = cambio de talle o de prenda · especial = pide algo aparte que no podés resolver (guardar sin pagar, avisar cuando haya algo) · yharol = emprendimiento de Yharol · otros = no entra en ninguna. Si hay más de un tema, el que frena el pedido.' }, en_silencio: { type: 'boolean', description: 'true = no se le escribe a la clienta. Para cambios y pedidos anteriores a Mabel; en lo demás lo controla la herramienta.' }, con_frase_propia: { type: 'boolean', description: 'true si ya le dijiste la frase propia del caso: no devuelve frase de pase' } }, required: ['motivo', 'categoria'] } },
   { name: 'crear_pedido_web', description: 'Crea el pedido por código: lee el mensaje del catálogo tal como llegó (o las líneas de pedido), revisa stock, aparta las prendas y crea el pedido. Devuelve total, plazo y qué no queda. Para sumar prendas a un pedido abierto, llamala de nuevo.', input_schema: { type: 'object', properties: { pedido: { type: 'string', description: 'Solo si el cliente pidió por código con sus palabras (no con la lista del catálogo): una línea por prenda, "D12 talle M". Con la lista del catálogo, no lo pases.' } } } },
+  { name: 'guardar_nombre', description: 'Guarda el nombre y apellido del cliente en su ficha (a nombre de quién va el pedido).', input_schema: { type: 'object', properties: { nombre: { type: 'string', description: 'Nombre y apellido tal como lo dijo' } }, required: ['nombre'] } },
   { name: 'actualizar_nota', description: 'Reescribe la nota de la clienta: máximo 3 líneas, solo hechos con fecha, sin opiniones ni datos sensibles.', input_schema: { type: 'object', properties: { texto: { type: 'string' } }, required: ['texto'] } },
 ];
 
@@ -1755,6 +1768,7 @@ export async function ejecutar(name: string, input: any, ctx: Ctx) {
     case 'vincular_pedido': return await vincularPedido(ctx, input || {});
     case 'guardar_pedido': return await guardarPedidoCli(ctx, input || {});
     case 'pasar_a_yanaina': return await pasarAYanaina(ctx, input?.motivo, !!input?.en_silencio, CATEGORIAS.includes(String(input?.categoria)) ? String(input.categoria) : categoriaDe(input?.motivo), !!input?.con_frase_propia);
+    case 'guardar_nombre': return await guardarNombre(ctx, input?.nombre);
     case 'actualizar_nota': return await actualizarNota(ctx, input?.texto);
     case 'crear_pedido_web': return await crearPedidoWeb(ctx, input || {});
     default: return { error: 'Herramienta desconocida' };
