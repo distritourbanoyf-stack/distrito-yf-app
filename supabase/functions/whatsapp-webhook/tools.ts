@@ -34,7 +34,7 @@ const CUENTAS_DEF = ['Prex', 'Mercado Pago', 'Efectivo'];
 const CUENTAS_SOLO_MARCAR: string[] = []; // Distrito: sin cuentas extra
 // 26/11 (caso #24): cuentas que ya no se usan para cobrar. config.cuentasRetiradas = [{ nombre, claves: [número de cuenta, apellido], frase? }]
 // (los números viven SOLO en la base: el repo es público). Sin la clave en Config vale "Prex vieja": cualquier destino Prex que no sea PREX YOAN.
-const CUENTAS_RETIRADAS_DEF = [{ nombre: 'Prex vieja', claves: [] as string[], prex: true }];
+const CUENTAS_RETIRADAS_DEF: any[] = []; // Distrito: la Prex es la cuenta principal, no hay cuentas viejas
 export const FRASE_PREX_VIEJA = 'esa cuenta Prex ya no la estamos usando para cobrar. Le paso tu comprobante al equipo para que se fije si llegó 👌';
 export function cuentaRetirada(cfg: any, a: any): { nombre: string; frase: string } | null {
   const lista: any[] = Array.isArray(cfg?.cuentasRetiradas) && cfg.cuentasRetiradas.length ? [...cfg.cuentasRetiradas, ...CUENTAS_RETIRADAS_DEF] : CUENTAS_RETIRADAS_DEF;
