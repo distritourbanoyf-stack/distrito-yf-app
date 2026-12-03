@@ -1405,16 +1405,17 @@ export function leerMensajeCatalogo(texto: string) {
     if (m && tl) {
       const pr = l.match(/\$\s*([\d.,]+)/);
       const nombre = m[2].split(/[·|]?\s*talle\b/i)[0].replace(/^[\s·|\-–]+|[\s·|\-–]+$/g, '').slice(0, 60);
-      const cod = m[1].toUpperCase();
+      const cod0 = m[1].toUpperCase(), cod = /^D\d+$/.test(cod0) ? cod0.slice(1) : cod0; // Distrito: D12 = modelo 12
       lineas.push({ codigo: cod, talle: normTalle(tl[1]), precio: pr ? plataNum(pr[1]) : null, nombre, linea: l.slice(0, 120) });
     } else if (/^[•\-*·▪●◦]/.test(l) || /talle|\$/i.test(l)) raras.push(l.slice(0, 120));
   }
-  return { lineas, raras, esCatalogo: lineas.length > 0 && (cabecera || lineas.every((x) => x.precio !== null)) };
+  return { lineas, raras, esCatalogo: lineas.length > 0 }; // Distrito: también el pedido escrito a mano por código ("D12 talle M")
 }
 export const pareceCatalogo = (texto: string) => leerMensajeCatalogo(texto).esCatalogo;
 const stockNum = (d: any) => { const n = Math.floor(+d?.stock); return Number.isFinite(n) ? n : 0; };
 /** 23/11: ¿el modelo está publicado en el catálogo? Mismo campo que Gestión (fotos.js: m.web.pub con al menos una foto). */
-export const publicado = (md: any) => !!(md && md.activo !== false && md.web && md.web.pub === true && Array.isArray(md.web.fotos) && md.web.fotos.some((f: any) => f && f.u));
+// Distrito (3/12): mismo criterio que catalogo_publico(): m.publicado + al menos una foto (rutas del bucket fotos).
+export const publicado = (md: any) => !!(md && md.activo !== false && md.publicado === true && Array.isArray(md.fotos) && md.fotos.some((f: any) => !!f));
 /** Registro "Ventas · mes" (lo crea si no existe). En el modo prueba (099000xxx) es un registro propio del número (lbventas-…), nunca el real
  *  ni el live de prueba del vivo (lbanco-…), para poder probar una clienta con pedido del vivo + catálogo. */
 async function registroVentas(telKey: string) {
@@ -1441,13 +1442,14 @@ async function moverUno(stockId: string, cantidad: number, motivo: string, ref: 
 }
 export async function crearPedidoWeb(ctx: Ctx, a: any = {}) {
   const textos = (ctx.textos || []).map((x) => String(x || '')).filter((x) => x.trim());
-  const texto = textos.find(pareceCatalogo) || textos.join('\n');
+  // Distrito (3/12): si el cliente pidió por código con sus palabras, el agente pasa las líneas en `pedido` ("D12 talle M").
+  const texto = String(a?.pedido || '').trim() || textos.find(pareceCatalogo) || textos.join('\n');
   const leido = leerMensajeCatalogo(texto);
-  if (!leido.lineas.length) return { ok: false, no_es_catalogo: true, que_hacer: 'Este mensaje no es una lista del catálogo (código, talle y precio por prenda): no se creó ningún pedido. Seguí las reglas de siempre (vendemos solo en los vivos).' };
+  if (!leido.lineas.length) return { ok: false, no_es_catalogo: true, que_hacer: 'No hay código y talle para crear el pedido: no se creó nada. Si falta el código o el talle, preguntalo; si los dijo con sus palabras, volvé a llamar con pedido = una línea por prenda "D12 talle M".' };
   const cfg = await leerConfig();
   // Durante un vivo el catálogo está pausado: no se crea el pedido ni se aparta nada.
   const vivo = !!(await vivoEnCurso(ctx, cfg)); // atender ya hizo la cuenta (ctx.vivoFecha)
-  if (vivo) { const lk = String(cfg.linkVivo || ''); return { ok: false, vivo_en_curso: true, mensaje_para_la_clienta: 'estamos en vivo ahora 🔴 Conectate en TikTok y pedilo ahí: ' + lk, que_hacer: 'Ahora hay un vivo y el catálogo está pausado: NO se creó el pedido ni se apartó nada. Decile mensaje_para_la_clienta tal cual (con el link). No le pases total ni cuentas.' }; }
+  if (vivo) { const lk = String(cfg.linkVivo || ''); return { ok: false, vivo_en_curso: true, mensaje_para_la_clienta: 'estamos en vivo ahora 🔴 Conectate y pedilo ahí: ' + lk, que_hacer: 'Ahora hay un vivo y el catálogo está pausado: NO se creó el pedido ni se apartó nada. Decile mensaje_para_la_clienta tal cual (con el link). No le pases total ni cuentas.' }; }
   await cargarClienta(ctx);
   const firma = leido.lineas.map((x) => x.codigo + '|' + x.talle).sort().join(',');
   // Mismo mensaje dos veces (reintento o lo mandó de nuevo): si ya hay un pedido web abierto con esas prendas, es ese.
@@ -1722,7 +1724,7 @@ export const HERRAMIENTAS = [
   { name: 'guardar_pedido', description: 'Guarda el pedido (que no salga todavía). Decide sola si se puede; si no, avisa al equipo.', input_schema: { type: 'object', properties: { hasta: { type: 'string', description: 'AAAA-MM-DD, solo si dijo una fecha' }, junto_con: { type: 'number', description: 'Número del pedido sin pagar con el que tiene que salir (cuando marcar_pagado te pidió preguntarle si lo guardamos para mandarlo junto)' } } } },
   { name: 'confirmar_pedido', description: 'Marca confirmados sus pedidos del vivo más reciente (últimos 3 días). Sin parámetros.', input_schema: { type: 'object', properties: {} } },
   { name: 'pasar_a_yanaina', description: 'Deja la conversación para el equipo con el motivo en una línea. Devuelve la frase para la clienta.', input_schema: { type: 'object', properties: { motivo: { type: 'string' }, categoria: { type: 'string', enum: CATEGORIAS, description: 'Obligatoria. pedido = problema con el pedido (desconoce la compra, prenda de más o de menos, mal anotado, reclamo, cancelar o sacar una prenda, número sin pedido que no se pudo vincular) · pago = comprobantes, faltantes, plazo para pagar, pedidos viejos sin marcar pago · entrega = cadetería, agencia, retiro, día de salida, juntar paquetes · cambio = cambio de talle o de prenda · especial = pide algo aparte que no podés resolver (guardar sin pagar, avisar cuando haya algo) · yharol = emprendimiento de Yharol · otros = no entra en ninguna. Si hay más de un tema, el que frena el pedido.' }, en_silencio: { type: 'boolean', description: 'true = no se le escribe a la clienta. Para cambios y pedidos anteriores a Mabel; en lo demás lo controla la herramienta.' }, con_frase_propia: { type: 'boolean', description: 'true si ya le dijiste la frase propia del caso: no devuelve frase de pase' } }, required: ['motivo', 'categoria'] } },
-  { name: 'crear_pedido_web', description: 'SOLO para un mensaje del catálogo web (lista de prendas con código, talle y precio). Lee el mensaje tal como llegó, revisa stock, aparta las prendas y crea el pedido. Devuelve total, plazo y qué no queda. Sin parámetros.', input_schema: { type: 'object', properties: {} } },
+  { name: 'crear_pedido_web', description: 'Crea el pedido por código: lee el mensaje del catálogo tal como llegó (o las líneas de pedido), revisa stock, aparta las prendas y crea el pedido. Devuelve total, plazo y qué no queda. Para sumar prendas a un pedido abierto, llamala de nuevo.', input_schema: { type: 'object', properties: { pedido: { type: 'string', description: 'Solo si el cliente pidió por código con sus palabras (no con la lista del catálogo): una línea por prenda, "D12 talle M". Con la lista del catálogo, no lo pases.' } } } },
   { name: 'actualizar_nota', description: 'Reescribe la nota de la clienta: máximo 3 líneas, solo hechos con fecha, sin opiniones ni datos sensibles.', input_schema: { type: 'object', properties: { texto: { type: 'string' } }, required: ['texto'] } },
 ];
 
