@@ -29,7 +29,7 @@ const barrioOpciones = (v: string) => {
   }
   return out.slice(0, 6);
 };
-const CUENTAS_DEF = ['BROU', 'Mi Dinero', 'OCA', 'Mercado Pago', 'Efectivo'];
+const CUENTAS_DEF = ['Prex', 'Mercado Pago', 'Efectivo'];
 // 20/11 (Tanda E, decisión del 13/11): cuentas que se aceptan para marcar pagos pero nunca se ofrecen (no están en el mensaje de totales).
 const CUENTAS_SOLO_MARCAR: string[] = []; // Distrito: sin cuentas extra
 // 26/11 (caso #24): cuentas que ya no se usan para cobrar. config.cuentasRetiradas = [{ nombre, claves: [número de cuenta, apellido], frase? }]
