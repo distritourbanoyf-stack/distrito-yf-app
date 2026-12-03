@@ -1440,6 +1440,21 @@ async function moverUno(stockId: string, cantidad: number, motivo: string, ref: 
   const { error } = await sb.rpc('mover_stock', { p_stock: stockId, p_cantidad: cantidad, p_motivo: motivo, p_ref: ref });
   if (error) throw new Error('mover_stock: ' + error.message);
 }
+// Distrito (3/12): aviso al dueño por WhatsApp (ajuste AVISO_PEDIDOS = números separados por coma). Nunca frena el pedido.
+export async function avisarDueno(texto: string) {
+  try {
+    const { data } = await sb.from('mabel_ajustes').select('clave,valor').in('clave', ['AVISO_PEDIDOS', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_API_BASE']);
+    const A: Record<string, string> = {}; for (const r of data || []) A[r.clave] = String(r.valor || '');
+    const nums = (A.AVISO_PEDIDOS || '').split(',').map((x) => x.replace(/\D/g, '')).filter(Boolean);
+    const tok = Deno.env.get('WHATSAPP_TOKEN') || '';
+    if (!nums.length || !tok || !A.WHATSAPP_PHONE_NUMBER_ID) return;
+    const base = (A.WHATSAPP_API_BASE || 'https://graph.facebook.com/v21.0').replace(/\/+$/, '');
+    await Promise.all(nums.map((to) => fetch(`${base}/${A.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: texto, preview_url: false } }),
+    }).then(async (r) => { if (!r.ok) console.warn('aviso dueño:', r.status, (await r.text()).slice(0, 200)); }).catch((e) => console.warn('aviso dueño:', e))));
+  } catch (e) { console.warn('aviso dueño:', e); }
+}
 export async function crearPedidoWeb(ctx: Ctx, a: any = {}) {
   const textos = (ctx.textos || []).map((x) => String(x || '')).filter((x) => x.trim());
   // Distrito (3/12): si el cliente pidió por código con sus palabras, el agente pasa las líneas en `pedido` ("D12 talle M").
@@ -1586,6 +1601,7 @@ export async function crearPedidoWeb(ctx: Ctx, a: any = {}) {
     if ((+live.datos?.pedidoCounter || 0) < p.num) await sb.from('lives').update({ datos: { ...live.datos, pedidoCounter: p.num }, actualizado: new Date().toISOString() }).eq('id', live.id).eq('actualizado', live.actualizado);
     const { total, detalle } = calcPedido(p, live, modeloDe), mp = mpDe(cfg);
     const junto = plan.modo === 'solo' || plan.modo === 'despachado' ? null : await juntarConVivo(ctx, plan, p, total, hasta);
+    await avisarDueno(`🛒 Nuevo pedido #${p.num}\n${String(c?.datos?.nombre || '').replace(/^Web 0\d+$/, '') || 'Cliente'} · 0${ctx.telKey}\n${prendas.map((x) => `${x.qty > 1 ? x.qty + ' × ' : ''}${x.nombre}`).join('\n')}\nTotal: $${Number(total).toLocaleString('es-UY')} · paga hasta las ${horaPlazoTxt(hasta)}`);
     if (prendas.some((x) => !precioCatalogo(grupos.get(x.stockId)))) await registrarDerivado(ctx.telKey, c, `Pedido web #${p.num}: hay prendas sin precio en la base (se usó el del mensaje). Revisar el total`, 'pedido', true, 'mabel', ctx.inicio);
     return {
       ok: true, pedido: p.num, prendas: prendas.map((x) => ({ prenda: x.nombre, cantidad: x.qty, precio: x.precio })), total, detalle_del_total: detalle,
