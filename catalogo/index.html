@@ -79,6 +79,13 @@ main{max-width:1100px;margin:0 auto;padding:16px 12px;display:grid;grid-template
 .t.no{color:#4a4a50;border-color:#232327;text-decoration:line-through;pointer-events:none}
 .t.en{background:var(--tx);color:var(--bg);border-color:var(--tx)}
 .vacio{grid-column:1/-1;text-align:center;color:var(--mu);padding:40px 0}
+.cuenta{grid-column:1/-1;text-align:center;padding:34px 0 44px}
+.cuenta .ct{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--mu)}
+.cuenta .cn{display:flex;justify-content:center;gap:10px;margin:16px 0 14px}
+.cuenta .cn div{background:var(--s1);border:1px solid var(--bd);border-radius:14px;min-width:74px;padding:12px 6px 9px}
+.cuenta .cn b{display:block;font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.cuenta .cn small{display:block;margin-top:6px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.cuenta p{color:var(--mu);font-size:13px}
 .bar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:30;max-width:560px;margin:0 auto;background:var(--tx);color:var(--bg);border-radius:16px;padding:14px 18px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(160%);transition:transform .25s}
 .bar.on{transform:none}
 .bar .n{background:var(--bg);color:var(--tx);border-radius:999px;min-width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
@@ -219,7 +226,7 @@ function pintarGrilla() {
     }).join('');
     return `<article class="card" id="card-${m.num}"><div class="foto${fs.length ? ' con' : ''}"${fs.length ? ` data-foto="${m.num}"` : ''}>${foto}<span class="cod">${codD(m)}</span>${fs.length ? '<span class="zoom">⤢</span>' : ''}${ago ? '<div class="ago">AGOTADO</div>' : ''}</div>
       <div class="info"><div class="nom">${esc(m.nombre)}</div><div class="pre">${fmt(m.precio)}</div><div class="tl">${tl}</div></div></article>`;
-  }).join('') : !CATALOGO.length ? `<div class="vacio">${cargando ? 'Cargando…' : errorCarga ? 'No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.' : 'Muy pronto: estamos preparando la colección. 👀'}</div>` : (tallesSel.size ? '<div class="vacio">No hay prendas en ese talle por ahora.</div>' : '<div class="vacio">No hay prendas en esta categoría por ahora.</div>');
+  }).join('') : !CATALOGO.length ? (!cargando && !errorCarga && !DEMO ? cuentaHTML() : `<div class="vacio">${cargando ? 'Cargando…' : errorCarga ? 'No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.' : 'Muy pronto: estamos preparando la colección. 👀'}</div>`) : (tallesSel.size ? '<div class="vacio">No hay prendas en ese talle por ahora.</div>' : '<div class="vacio">No hay prendas en esta categoría por ahora.</div>');
 }
 function pintarBolsa() {
   const total = bolsa.reduce((s, x) => s + x.precio, 0);
@@ -295,6 +302,28 @@ $('#pedir').onclick = () => {
   location.href = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(txt);
 };
 let cargando = true, errorCarga = false;
+// ─── Cuenta regresiva del lanzamiento (solo mientras el catálogo está vacío) ───
+// Cambiar LANZAMIENTO para el próximo drop. Al llegar a cero, el catálogo se vuelve a cargar solo cada 15 s hasta que aparezcan las prendas.
+const LANZAMIENTO = Date.parse('2026-12-03T19:00:00-03:00');
+const dos = n => String(n).padStart(2, '0');
+function cuentaHTML() {
+  const f = LANZAMIENTO - Date.now();
+  if (!(f > 0)) return Date.now() - LANZAMIENTO < 2 * 3600 * 1000
+    ? '<div class="cuenta"><div class="ct">Lanzamiento</div><p style="margin-top:14px;font-size:16px;color:var(--tx)">¡Ya sale! 🔥 Las prendas aparecen en unos segundos.</p></div>'
+    : '<div class="vacio">Muy pronto: estamos preparando la colección. 👀</div>';
+  const s = Math.floor(f / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60), se = s % 60;
+  const caja = (v, t) => `<div><b>${dos(v)}</b><small>${t}</small></div>`;
+  return `<div class="cuenta"><div class="ct">Nuevo drop en</div><div class="cn" id="cn">${d ? caja(d, 'días') : ''}${caja(h, 'horas')}${caja(mi, 'min')}${caja(se, 'seg')}</div><p>Hoy a las 19:00 · Volvé a esta página, se carga sola.</p></div>`;
+}
+let reintentos = 0;
+setInterval(() => {
+  if (DEMO || cargando || CATALOGO.length) return;
+  if (errorCarga && LANZAMIENTO > Date.now()) return;
+  const c = document.querySelector('.cuenta');
+  if (LANZAMIENTO > Date.now()) { if (c) { const n = document.createElement('div'); n.innerHTML = cuentaHTML(); c.replaceWith(n.firstChild); } return; }
+  if (c && c.querySelector('#cn')) pintarGrilla();
+  if (Date.now() - LANZAMIENTO < 2 * 3600 * 1000 && reintentos < 480 && (Date.now() - LANZAMIENTO) / 1000 >= reintentos * 15) { reintentos++; errorCarga = false; cargar(); }
+}, 1000);
 const urlFoto = p => /^https?:|^demo\//.test(p) ? p : BASE_URL + '/storage/v1/object/public/fotos/' + String(p).split('/').map(encodeURIComponent).join('/');
 async function cargar() {
   if (DEMO) { CATALOGO = EJEMPLO; $('#demo').hidden = false; }
