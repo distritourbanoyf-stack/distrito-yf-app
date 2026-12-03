@@ -1415,7 +1415,7 @@ export const pareceCatalogo = (texto: string) => leerMensajeCatalogo(texto).esCa
 const stockNum = (d: any) => { const n = Math.floor(+d?.stock); return Number.isFinite(n) ? n : 0; };
 /** 23/11: ¿el modelo está publicado en el catálogo? Mismo campo que Gestión (fotos.js: m.web.pub con al menos una foto). */
 // Distrito (3/12): mismo criterio que catalogo_publico(): m.publicado + al menos una foto (rutas del bucket fotos).
-export const publicado = (md: any) => !!(md && md.activo !== false && md.publicado === true && Array.isArray(md.fotos) && md.fotos.some((f: any) => !!f));
+export const publicado = (md: any) => !!(md && md.activo !== false && (md.prueba === true || (md.publicado === true && Array.isArray(md.fotos) && md.fotos.some((f: any) => !!f)))); // prueba: modelo de prueba del piloto, no sale en el catálogo
 /** Registro "Ventas · mes" (lo crea si no existe). En el modo prueba (099000xxx) es un registro propio del número (lbventas-…), nunca el real
  *  ni el live de prueba del vivo (lbanco-…), para poder probar una clienta con pedido del vivo + catálogo. */
 async function registroVentas(telKey: string) {
