@@ -200,8 +200,8 @@ const _cardPedidoV = cardPedido;
 cardPedido = function (p, live, m) {
   const h = _cardPedidoV(p, live, m);
   if (!esVentas(live)) return h;
-  if (esReserva(p)) return h.replace(/^(<div class="pc[^>]*>)/, '$1' + barraReserva(p));
-  if (p.reservaVencida || p.reservaLiberada) return h.replace(/^(<div class="pc[^>]*>)/, `$1<div class="resv venc small">${p.reservaVencida ? '⌛ La reserva venció sin pago' : '❌ Reserva liberada a mano'}: las prendas volvieron al catálogo.</div>`);
+  if (esReserva(p)) return h.replace(/^(<div class="pc[^>]*>)/, x => x + barraReserva(p));
+  if (p.reservaVencida || p.reservaLiberada) return h.replace(/^(<div class="pc[^>]*>)/, x => x + `<div class="resv venc small">${p.reservaVencida ? '⌛ La reserva venció sin pago' : '❌ Reserva liberada a mano'}: las prendas volvieron al catálogo.</div>`);
   return h;
 };
 Object.assign(ACT, {
