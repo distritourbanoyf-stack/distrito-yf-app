@@ -680,6 +680,7 @@ function stats() {
   const g = id => m[id] || (m[id] = { ok: 0, mal: 0, deudas: [], guardados: [], pendientes: [] });
   for (const l of DB.lives) for (const p of l.pedidos) {
     if (p.cambio) continue; // orden de envío de un cambio: no es una compra nueva
+    if (p.reservaVencida || p.reservaLiberada) continue; // reserva web que no se pagó: no cuenta como ❌
     const s = g(p.clienteId);
     if (p.estado === 'listo' || p.estado === 'enviado') s.ok++;
     else if (p.estado === 'liberado' || p.estado === 'abandonado') {

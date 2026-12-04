@@ -985,7 +985,7 @@ async function nubeRefresco() {
 }
 
 // ─── 7. UI GENERAL ────────────────────────────────────────────
-const UI = { tab: 'imp', histSel: null, recibir: null, stk: { q: '', cat: '', f: 'todos', ab: null, max: 80 }, vt: { live: null, mes: null } };
+const UI = { tab: 'imp', histSel: null, recibir: null, stk: { q: '', cat: '', f: 'todos', ab: null, max: 80 }, vt: { live: null, mes: null, canal: 'web' } };
 function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), ms || 2600); }
 function showModal(html) { delete $('#mbox').dataset.tipo; $('#mbox').innerHTML = html; $('#modal').classList.add('on'); }
 function closeModal() { $('#modal').classList.remove('on'); $('#mbox').innerHTML = ''; delete $('#mbox').dataset.tipo; }
@@ -2258,7 +2258,7 @@ const avisoProvisorio = prov => prov && prov.size ? `<div class="alert pe mb">�
 function gananciaLiveHTML(live, r) {
   const gan = r.ventaConCosto - r.costo, pk = packPedido(), packTot = r.nCob * pk, gs = gastosDe(live.id), extras = gs.reduce((s, x) => s + num(x.monto), 0);
   const real = gan - packTot - extras, id = esc(live.id);
-  return `<div class="card"><div class="card-t">💰 Ganancia real del live</div>
+  return `<div class="card"><div class="card-t">💰 Ganancia real ${esWebG(live) ? 'del mes (web)' : 'del live'}</div>
     ${avisoProvisorio(r.prov)}
     <div class="gl"><span>Venta cobrada de prendas con costo</span><b class="mono">${fmt(r.ventaConCosto)}</b></div>
     <div class="gl"><span>− Costo de esas prendas</span><b class="mono c-li">−${fmt(r.costo).replace('$', '$')}</b></div>
@@ -2268,11 +2268,15 @@ function gananciaLiveHTML(live, r) {
     <div class="row mt"><input id="vg-desc" class="grow" placeholder="Gasto extra (ej: Ayudante, Uber, flete)" data-enter="gastoAdd" data-live="${id}" style="min-width:160px"><input id="vg-monto" type="number" inputmode="numeric" placeholder="$" style="width:110px" data-enter="gastoAdd" data-live="${id}"><button class="b" data-act="gastoAdd" data-live="${id}">+ Sumar gasto</button></div>
     <div class="gl tot"><span>= Ganancia real</span><b class="mono ${real >= 0 ? 'c-ok' : 'c-li'}">${fmt(real)}</b></div>
     ${r.sinCosto ? `<div class="small muted mt">⚠️ ${r.sinCosto} prendas sin costo cargado (manuales o del stock viejo) no entran: la ganancia real puede ser un poco mayor.</div>` : ''}
-    <div class="small muted mt">Packaging y gastos se cuentan sobre los pedidos cobrados. El costo por pedido vale para todos los lives.</div>
+    <div class="small muted mt">Packaging y gastos se cuentan sobre los pedidos cobrados. El costo por pedido vale para web y lives.</div>
   </div>`;
 }
 
 // ─── 11. VENTAS ───────────────────────────────────────────────
+/** Web = registro mensual de ventas directas (catálogo + WhatsApp). Todo lo demás es un live de verdad. */
+const esWebG = l => !!(l && l.tipo === 'ventas');
+const MESES_G = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const nomWeb = l => '🌐 Web · ' + (l.mes ? MESES_G[+l.mes.slice(5, 7) - 1] + ' ' + l.mes.slice(0, 4) : fechaUY(l.fecha));
 const esActivo = est => !['liberado', 'abandonado'].includes(est);
 const esCobrado = est => est === 'listo' || est === 'enviado';
 /** Mismo cálculo que Distrito YF Pedidos. */
@@ -2307,18 +2311,21 @@ function cobradoP(p, gs) {
 function resumenLive(l, costos, pagosMap) {
   const PM = pagosMap || pagosPorPedido();
   const r = { n: 0, vendido: 0, cobrado: 0, nCob: 0, porCobrar: 0, nPor: 0, sinPago: 0, nSinPago: 0, guardado: 0, nGua: 0, liberado: 0, nLib: 0, prendas: 0, manU: 0, manP: 0,
-    costo: 0, ventaConCosto: 0, sinCosto: 0, transf: 0, envios: 0, ajustes: 0, cuentas: new Map(), salidas: { retiro: 0, agencia: 0, cadeteria: 0, otro: 0 }, paraArmar: 0, dPromo: 0, dVip: 0, dLive: 0 };
+    costo: 0, ventaConCosto: 0, sinCosto: 0, transf: 0, envios: 0, ajustes: 0, cuentas: new Map(), salidas: { retiro: 0, agencia: 0, cadeteria: 0, otro: 0 }, paraArmar: 0, armarTot: 0, nEnv: 0, envTot: 0, reservas: 0, nRes: 0, dPromo: 0, dVip: 0, dLive: 0 };
+  const web = esWebG(l);
   for (const p of l.pedidos || []) {
     if (p.cambio) continue;
     const t = calcPedido(p, l), gs = PM.get(p.id) || [], activo = esActivo(p.estado); r.n++;
     if (!activo) { r.liberado += t.total; r.nLib++; continue; }
+    // Web: sin pagar es una reserva (2 h), no una venta: va aparte y no suma en vendido
+    if (web && p.estado === 'pendiente' && !cobradoP(p, gs)) { r.reservas += t.total; r.nRes++; continue; }
     r.vendido += t.total; r.dPromo += t.dPromo || 0; r.dVip += t.dVip || 0; r.dLive += t.dLive || 0;
     for (const pr of p.prendas || []) { const q = pr.qty || 1; r.prendas += q; if (!pr.stockId) { r.manU += q; r.manP += pr.precio * q; } }
     const salio = p.estado === 'enviado';
     if (salio) { const tp = (p.salida && p.salida.tipo) || p.entrega; if (r.salidas[tp] !== undefined) r.salidas[tp]++; else r.salidas.otro++; }
     if (cobradoP(p, gs)) {
       r.cobrado += t.total; r.nCob++; costoPrendas(p.prendas, t.bruto ? t.sub / t.bruto : 1, costos, r);
-      if (!salio) r.paraArmar++;
+      if (!salio) { r.paraArmar++; r.armarTot += t.total; } else { r.nEnv++; r.envTot += t.total; }
       for (const g of gs) { const m = +g.monto || 0; r.transf += m; r.envios += +g.envio || 0; r.ajustes += +g.ajuste || 0; r.cuentas.set(g.cuenta || '¿?', (r.cuentas.get(g.cuenta || '¿?') || 0) + m); }
     } else if (salio) { r.sinPago += t.total; r.nSinPago++; }
     else if (p.estado === 'guardado') { r.guardado += t.total; r.nGua++; }
@@ -2339,10 +2346,10 @@ function resumenLive(l, costos, pagosMap) {
 }
 function balanceMensual(costos) {
   const M = new Map();
-  const g = ym => { if (!M.has(ym)) M.set(ym, { ym, lives: 0, nLives: 0, mostr: 0, cambios: 0, costo: 0, ventaConCosto: 0, sinCosto: 0, compras: 0, gastos: 0 }); return M.get(ym); };
+  const g = ym => { if (!M.has(ym)) M.set(ym, { ym, web: 0, lives: 0, nLives: 0, mostr: 0, cambios: 0, costo: 0, ventaConCosto: 0, sinCosto: 0, compras: 0, gastos: 0 }); return M.get(ym); };
   const pk = packPedido();
   const PM = pagosPorPedido();
-  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); row.nLives++; row.lives += r.cobrado; row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; if (r.prov) r.prov.forEach(n => (row.prov = row.prov || new Set()).add(n)); row.gastos += r.nCob * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
+  DB.lives.forEach(l => { const r = resumenLive(l, costos, PM), row = g(mesDe(l.fecha)); if (esWebG(l)) row.web += r.cobrado; else { row.nLives++; row.lives += r.cobrado; } row.costo += r.costo; row.ventaConCosto += r.ventaConCosto; row.sinCosto += r.sinCosto; if (r.prov) r.prov.forEach(n => (row.prov = row.prov || new Set()).add(n)); row.gastos += r.nCob * pk + gastosDe(l.id).reduce((s, x) => s + num(x.monto), 0); });
   DB.mostrador.forEach(v => {
     const row = g(mesDe(v.fecha));
     if (v.tipo === 'venta') { row.mostr += +v.total || 0; costoPrendas(v.prendas, 1, costos, row); }
@@ -2355,15 +2362,39 @@ function tile(l, v, cl, s) { return `<div class="tile"><div class="l">${l}</div>
 function renderVentas() {
   const costos = mapaCostos();
   if (!DB.lives.length && !DB.mostrador.length) { $('#v-cont').innerHTML = '<div class="empty">Todavía no hay ventas. Los lives y el mostrador se cargan en Distrito YF Pedidos.</div>'; return; }
-  const lives = [...DB.lives].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  if (!UI.vt.live || !DB.lives.some(l => l.id === UI.vt.live)) UI.vt.live = (DB.lives.find(l => l.id === cfg('liveActualId')) || lives[0] || {}).id;
-  const live = DB.lives.find(l => l.id === UI.vt.live);
-  let html = '';
+  const canal = UI.vt.canal === 'live' ? 'live' : 'web';
+  const lives = DB.lives.filter(l => esWebG(l) === (canal === 'web')).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  if (!UI.vt.live || !lives.some(l => l.id === UI.vt.live)) UI.vt.live = (lives.find(l => l.id === cfg('liveActualId')) || lives[0] || {}).id;
+  const live = lives.find(l => l.id === UI.vt.live);
   const PM = pagosPorPedido();
-  if (live) {
+  let html = `<div class="row mb" style="gap:6px"><button class="b grow${canal === 'web' ? ' pri' : ''}" data-act="vtCanal" data-c="web">🌐 Ventas web</button><button class="b grow${canal === 'live' ? ' pri' : ''}" data-act="vtCanal" data-c="live">🎥 Lives</button></div>`;
+  if (!live) html += `<div class="card"><div class="empty">${canal === 'web' ? 'Todavía no hay ventas web.' : 'Todavía no se hizo ningún live. Se crean en Pedidos → Ventas → 🎥 Live.'}</div></div>`;
+  if (live && esWebG(live)) {
+    const r = resumenLive(live, costos, PM), cuentas = [...r.cuentas].sort((a, b) => b[1] - a[1]);
+    html += `<div class="card"><div class="row mb"><div class="card-t grow" style="margin:0">🌐 Ventas web</div>
+      <select data-chg="vtLive" id="vt-live" style="max-width:340px">${lives.map(l => `<option value="${esc(l.id)}"${l.id === live.id ? ' selected' : ''}>${esc(nomWeb(l))}</option>`).join('')}</select></div>
+      <div class="sec-t">✅ Ventas (pagas)</div>
+      <div class="tiles">
+        ${tile('Vendido', fmt(r.cobrado), 'c-ok', `${r.nCob} ventas pagas`)}
+        ${tile('📦 Por despachar', fmt(r.armarTot), r.paraArmar ? 'c-pe' : '', `${r.paraArmar} pedidos`)}
+        ${tile('🚚 Despachadas', fmt(r.envTot), '', `${r.nEnv} pedidos`)}
+        ${tile('Ticket promedio', r.nCob ? fmt(r.cobrado / r.nCob) : '—', '')}
+        ${r.nSinPago ? tile('Salió sin pago confirmado', fmt(r.sinPago), 'c-li', `${r.nSinPago} pedidos`) : ''}
+      </div>
+      <div class="sec-t">⏳ Reservas (sin pagar · no suman)</div>
+      <div class="tiles">
+        ${tile('Reservas activas', fmt(r.reservas), 'c-pe', `${r.nRes} pedidos · tienen 2 h para pagar`)}
+        ${tile('Vencidas / liberadas', fmt(r.liberado), 'c-li', `${r.nLib} pedidos · la ropa volvió al stock`)}
+      </div>
+      <div class="sec-t">💳 Cobros por cuenta</div>
+      ${cuentas.length ? cuentas.map(([c, m]) => `<div class="gl"><span>${esc(c)}</span><b class="mono">${fmt(m)}</b></div>`).join('') + `<div class="gl"><span><b>Total cobrado</b>${r.envios ? ` <span class="muted small">(incluye ${fmt(r.envios)} de envíos)</span>` : ''}</span><b class="mono c-ok">${fmt(r.transf)}</b></div>` : '<div class="small muted">Sin pagos marcados todavía.</div>'}
+      ${r.dPromo || r.dVip || r.dLive ? `<div class="sec-t">🎁 Descuentos entregados</div><div class="tiles">${tile('Promos', fmt(r.dPromo), 'c-ac')}${tile('VIP', fmt(r.dVip), 'c-ac')}${tile('Descuento del mes', fmt(r.dLive), 'c-ac')}</div>` : ''}
+      <p class="small muted mt">Vendido = solo pedidos pagos. Una reserva sin pagar no es venta: si vence, la ropa vuelve al stock sola.</p>
+    </div>` + gananciaLiveHTML(live, r);
+  } else if (live) {
     const r = resumenLive(live, costos, PM), act = r.n - r.nLib;
     const cuentas = [...r.cuentas].sort((a, b) => b[1] - a[1]);
-    html += `<div class="card"><div class="row mb"><div class="card-t grow" style="margin:0">📦 Live</div>
+    html += `<div class="card"><div class="row mb"><div class="card-t grow" style="margin:0">🎥 Live</div>
       <select data-chg="vtLive" id="vt-live" style="max-width:340px">${lives.map(l => `<option value="${esc(l.id)}"${l.id === live.id ? ' selected' : ''}>${esc(l.nombre)} · ${fechaUY(l.fecha)}${l.id === cfg('liveActualId') ? ' (actual)' : ''}</option>`).join('')}</select></div>
       <div class="tiles">
         ${tile('Total vendido', fmt(r.vendido), 'c-ac', `${act} pedidos · ${r.prendas} prendas`)}
@@ -2393,19 +2424,24 @@ function renderVentas() {
   }
   // Historial de lives
   const rs = lives.map(l => ({ l, r: resumenLive(l, costos, PM) }));
-  html += `<div class="card"><div class="card-t">📋 Historial de lives</div>
+  if (canal === 'web' && rs.length) html += `<div class="card"><div class="card-t">📋 Ventas web por mes</div>
+    <table class="rt"><thead><tr><th>Mes</th><th class="n">Ventas pagas</th><th class="n">Vendido</th><th class="n">Por despachar</th><th class="n">Reservas (no suman)</th><th class="n">Vencidas</th></tr></thead><tbody>
+    ${rs.map(({ l, r }) => `<tr class="cl" data-act="vtLiveSel" data-id="${esc(l.id)}"><td data-l="" class="full"><b>${esc(nomWeb(l))}</b></td><td data-l="Ventas pagas" class="n">${r.nCob}</td><td data-l="Vendido" class="n c-ok">${fmt(r.cobrado)}</td><td data-l="Por despachar" class="n c-pe">${r.paraArmar}</td><td data-l="Reservas (no suman)" class="n muted">${r.nRes ? r.nRes + ' · ' + fmt(r.reservas) : '—'}</td><td data-l="Vencidas" class="n c-li">${r.nLib}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  if (canal === 'live' && rs.length) html += `<div class="card"><div class="card-t">📋 Historial de lives</div>
     <table class="rt"><thead><tr><th>Live</th><th class="n">Pedidos</th><th class="n">Vendido</th><th class="n">Cobrado</th><th class="n">Por cobrar + guard.</th><th class="n">Liberado</th></tr></thead><tbody>
     ${rs.map(({ l, r }) => `<tr class="cl" data-act="vtLiveSel" data-id="${esc(l.id)}"><td data-l="" class="full"><b>${esc(l.nombre)}</b> <span class="muted small mono">${fechaUY(l.fecha)}</span>${l.archivado ? ' <span class="chip">📦 archivado</span>' : ''}</td><td data-l="Pedidos" class="n">${r.n}</td><td data-l="Vendido" class="n c-ac">${fmt(r.vendido)}</td><td data-l="Cobrado" class="n c-ok">${fmt(r.cobrado)}</td><td data-l="Por cobrar + guard." class="n c-pe">${fmt(r.porCobrar + r.guardado + r.sinPago)}</td><td data-l="Liberado" class="n c-li">${fmt(r.liberado)}</td></tr>`).join('')}
     </tbody></table></div>`;
   // Balance mensual
   const bm = balanceMensual(costos);
+  const hayLive = DB.lives.some(l => !esWebG(l));
   const provBM = new Set(); bm.forEach(m => (m.prov || []).forEach(n => provBM.add(n)));
   html += `<div class="card"><div class="card-t">📅 Balance mensual</div>
     ${avisoProvisorio(provBM)}
-    <table class="rt"><thead><tr><th>Mes</th><th class="n">Lives (cobrado)</th><th class="n">Mostrador</th><th class="n">Total ingresos</th><th class="n">Costo vendido*</th><th class="n">Ganancia bruta*</th><th class="n">Packaging + gastos</th><th class="n">Ganancia real*</th><th class="n">Compras del mes</th></tr></thead><tbody>
-    ${bm.map(m => { const ing = m.lives + m.mostr + m.cambios, gan = m.ventaConCosto - m.costo; return `<tr><td data-l="" class="full"><b>${mesTxt(m.ym)}</b> <span class="muted small">${m.nLives} lives</span></td><td data-l="Lives (cobrado)" class="n c-ok">${fmt(m.lives)}</td><td data-l="Mostrador" class="n">${fmt(m.mostr + m.cambios)}</td><td data-l="Total ingresos" class="n c-ac"><b>${fmt(ing)}</b></td><td data-l="Costo vendido*" class="n">${fmtD(m.costo)}</td><td data-l="Ganancia bruta*" class="n c-ok">${m.costo ? fmt(gan) : '—'}</td><td data-l="Packaging + gastos" class="n c-li">${fmtD(m.gastos)}</td><td data-l="Ganancia real*" class="n ${gan - m.gastos >= 0 ? 'c-ok' : 'c-li'}"><b>${m.costo ? fmt(gan - m.gastos) : '—'}</b></td><td data-l="Compras del mes" class="n c-pe">${fmtD(m.compras)}</td></tr>`; }).join('')}
+    <table class="rt"><thead><tr><th>Mes</th><th class="n">Web (cobrado)</th>${hayLive ? '<th class="n">Lives (cobrado)</th>' : ''}<th class="n">Mostrador</th><th class="n">Total ingresos</th><th class="n">Costo vendido*</th><th class="n">Ganancia bruta*</th><th class="n">Packaging + gastos</th><th class="n">Ganancia real*</th><th class="n">Compras del mes</th></tr></thead><tbody>
+    ${bm.map(m => { const ing = m.web + m.lives + m.mostr + m.cambios, gan = m.ventaConCosto - m.costo; return `<tr><td data-l="" class="full"><b>${mesTxt(m.ym)}</b>${m.nLives ? ` <span class="muted small">${m.nLives} ${m.nLives > 1 ? 'lives' : 'live'}</span>` : ''}</td><td data-l="Web (cobrado)" class="n c-ok">${fmt(m.web)}</td>${hayLive ? `<td data-l="Lives (cobrado)" class="n c-ok">${fmt(m.lives)}</td>` : ''}<td data-l="Mostrador" class="n">${fmt(m.mostr + m.cambios)}</td><td data-l="Total ingresos" class="n c-ac"><b>${fmt(ing)}</b></td><td data-l="Costo vendido*" class="n">${fmtD(m.costo)}</td><td data-l="Ganancia bruta*" class="n c-ok">${m.costo ? fmt(gan) : '—'}</td><td data-l="Packaging + gastos" class="n c-li">${fmtD(m.gastos)}</td><td data-l="Ganancia real*" class="n ${gan - m.gastos >= 0 ? 'c-ok' : 'c-li'}"><b>${m.costo ? fmt(gan - m.gastos) : '—'}</b></td><td data-l="Compras del mes" class="n c-pe">${fmtD(m.compras)}</td></tr>`; }).join('')}
     </tbody></table>
-    <p class="small muted mt">* Estimado con el costo de la última compra de cada artículo, solo sobre prendas con costo cargado (las manuales y las del stock viejo sin compra no entran). Mostrador incluye lo cobrado por diferencia en cambios.</p></div>`;
+    <p class="small muted mt">* Estimado con el costo de la última compra de cada artículo, solo sobre prendas con costo cargado (las manuales y las del stock viejo sin compra no entran). Solo cuenta lo cobrado: las reservas sin pagar no entran. Mostrador incluye lo cobrado por diferencia en cambios.</p></div>`;
   // Mostrador
   const meses = [...new Set(DB.mostrador.map(v => mesDe(v.fecha)).concat([mesDe(hoyISO())]))].sort().reverse();
   if (!UI.vt.mes || !meses.includes(UI.vt.mes)) UI.vt.mes = meses[0];
@@ -2413,7 +2449,7 @@ function renderVentas() {
   const ventas = vm.filter(v => v.tipo === 'venta'), cambios = vm.filter(v => v.tipo === 'cambio');
   const sumM = medio => ventas.filter(v => v.medio === medio).reduce((s, v) => s + (+v.total || 0), 0);
   const cli = id => (DB.clientes.find(c => c.id === id) || {}).nombre || 'sin cliente';
-  html += `<div class="card"><div class="row mb"><div class="card-t grow" style="margin:0">🏪 Mostrador (separado de los lives)</div>
+  html += `<div class="card"><div class="row mb"><div class="card-t grow" style="margin:0">🏪 Mostrador (aparte de web y lives)</div>
       <select data-chg="vtMes" id="vt-mes" style="max-width:200px">${meses.map(m => `<option value="${m}"${m === UI.vt.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></div>
     <div class="tiles">
       ${tile('Ventas', fmt(ventas.reduce((s, v) => s + (+v.total || 0), 0)), 'c-ac', `${ventas.length} ventas`)}
@@ -2537,6 +2573,7 @@ const ACT = {
   },
   stkAlta: d => stkAlta(!!d.otra),
   vtLiveSel: d => { UI.vt.live = d.id; render(); window.scrollTo(0, 0); },
+  vtCanal: d => { UI.vt.canal = d.c; UI.vt.live = null; render(); },
   cambiarCodigo: () => cambiarCodigo(),
   promoNueva: () => promoForm(null),
   promoEdit: d => promoForm((DB.promos || []).find(p => p.id === d.id)),

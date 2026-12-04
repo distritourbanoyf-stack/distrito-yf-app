@@ -78,6 +78,10 @@ main{max-width:1100px;margin:0 auto;padding:16px 12px;display:grid;grid-template
 .t:active{transform:scale(.95)}
 .t.no{color:#4a4a50;border-color:#232327;text-decoration:line-through;pointer-events:none}
 .t.en{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.t.res{color:#8a8a90;border:1px dashed #6a6a70;gap:4px}
+.t.res::after{content:'';width:7px;height:7px;border-radius:50%;background:#f59e0b}
+.avres{grid-column:1/-1;margin:0 0 4px;padding:10px 12px;border:1px solid #f59e0b55;background:#f59e0b14;color:#f5c26b;border-radius:12px;font-size:13px;line-height:1.4}
+.avres i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin:0 2px 1px}
 .vacio{grid-column:1/-1;text-align:center;color:var(--mu);padding:40px 0}
 .cuenta{grid-column:1/-1;text-align:center;padding:34px 0 44px}
 .cuenta .ct{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--mu)}
@@ -170,7 +174,7 @@ let CATALOGO = [];
 const DIA = 864e5, haceDias = d => new Date(Date.now() - d * DIA).toISOString();
 const MAS_PEDIDOS_DEMO = [[3, 41], [1, 35], [8, 22], [6, 18], [9, 12], [5, 9]];   // [num, veces en bolsa] de ejemplo
 const EJEMPLO = [
-  { num: 1,  nombre: 'Remera oversize negra',        categoria: 'Remera',   precio: 790,  fotos: ['demo/muestra-1.jpg', 'demo/muestra-2.jpg', 'demo/muestra-3.jpg'], talles: { S: 0, M: 3, L: 4, XL: 2, XXL: 1 } },
+  { num: 1,  nombre: 'Remera oversize negra',        categoria: 'Remera',   precio: 790,  fotos: ['demo/muestra-1.jpg', 'demo/muestra-2.jpg', 'demo/muestra-3.jpg'], talles: { S: 0, M: 3, L: 4, XL: 2, XXL: 1 }, reservados: { S: 1 } },
   { num: 2,  nombre: 'Remera estampada blanca',      categoria: 'Remera',   precio: 890,  talles: { M: 2, L: 3, XL: 0 } },
   { num: 3,  nombre: 'Bermuda de jean celeste',      categoria: 'Bermuda',  precio: 1290, fotos: ['demo/muestra-2.jpg', 'demo/muestra-1.jpg'], talles: { 38: 1, 40: 3, 42: 4, 44: 2, 46: 0 } },
   { num: 4,  nombre: 'Camisa manga corta estampada', categoria: 'Camisa',   precio: 1190, talles: { M: 2, L: 2, XL: 1 } },
@@ -191,6 +195,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const codD = m => 'D' + m.num;
 const tallesOrd = m => Object.keys(m.talles).sort(compararTalles);
 const disponible = m => Object.values(m.talles).some(q => q > 0);
+/** Talle sin stock libre pero apartado por una reserva de 2 h: se ve con el circulito y no se puede elegir. */
+const enReserva = (m, t) => (m.talles[t] || 0) <= 0 && ((m.reservados || {})[t] || 0) > 0;
+const hayReserva = m => Object.keys(m.reservados || {}).some(t => enReserva(m, t));
 let filtro = 'Todo';
 const tallesSel = new Set();   // filtro por talle: se pueden elegir varios
 // La bolsa queda guardada en el navegador (en demo, con otra clave para no mezclar)
@@ -215,18 +222,20 @@ const pasaTalle = m => !tallesSel.size || [...tallesSel].some(t => (m.talles[t] 
 function pintarGrilla() {
   // Primero lo que tiene stock; lo agotado al final
   const ms = CATALOGO.filter(m => (filtro === 'Todo' || m.categoria === filtro) && pasaTalle(m)).sort((a, b) => disponible(b) - disponible(a) || a.num - b.num);
-  $('#grilla').innerHTML = ms.length ? ms.map(m => {
+  const aviso = ms.some(hayReserva) ? '<div class="avres">Los talles con <i></i> están <b>en reserva</b>: alguien los pidió y tiene 2 horas para pagar. Si no se pagan, vuelven a estar disponibles. ¡Volvé a mirar más tarde!</div>' : '';
+  $('#grilla').innerHTML = aviso + (ms.length ? ms.map(m => {
     const ago = !disponible(m);
     const fs = m.fotos || [];
     const foto = fs.length ? `<div class="slides" data-num="${m.num}">${fs.map((u, i) => `<img src="${esc(u)}" alt="${esc(m.nombre)}" loading="lazy" data-ver="${m.num}" data-i="${i}">`).join('')}</div>${fs.length > 1 ? `<div class="dots" id="dots-${m.num}">${fs.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}`
       : `<img class="ph" src="yf.png" alt=""><span class="ph-t">Foto próximamente</span>`;
     const tl = tallesOrd(m).map(t => {
       const q = m.talles[t] || 0, ya = enBolsa(m.num, t);
+      if (enReserva(m, t)) return `<button class="t res" data-res="${m.num}" data-t="${esc(t)}" aria-label="Talle ${esc(t)} en reserva">${t === 'U' ? 'Único' : esc(t)}</button>`;
       return `<button class="t${q <= 0 ? ' no' : ''}${ya ? ' en' : ''}${!ya && q > 0 && tallesSel.has(t) ? ' match' : ''}" data-num="${m.num}" data-t="${esc(t)}" aria-label="Talle ${esc(t)}">${t === 'U' ? 'Único' : esc(t)}</button>`;
     }).join('');
-    return `<article class="card" id="card-${m.num}"><div class="foto${fs.length ? ' con' : ''}"${fs.length ? ` data-foto="${m.num}"` : ''}>${foto}<span class="cod">${codD(m)}</span>${fs.length ? '<span class="zoom">⤢</span>' : ''}${ago ? '<div class="ago">AGOTADO</div>' : ''}</div>
+    return `<article class="card" id="card-${m.num}"><div class="foto${fs.length ? ' con' : ''}"${fs.length ? ` data-foto="${m.num}"` : ''}>${foto}<span class="cod">${codD(m)}</span>${fs.length ? '<span class="zoom">⤢</span>' : ''}${ago ? `<div class="ago">${hayReserva(m) ? 'EN RESERVA' : 'AGOTADO'}</div>` : ''}</div>
       <div class="info"><div class="nom">${esc(m.nombre)}</div><div class="pre">${fmt(m.precio)}</div><div class="tl">${tl}</div></div></article>`;
-  }).join('') : !CATALOGO.length ? (!cargando && !errorCarga && !DEMO ? cuentaHTML() : `<div class="vacio">${cargando ? 'Cargando…' : errorCarga ? 'No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.' : 'Muy pronto: estamos preparando la colección. 👀'}</div>`) : (tallesSel.size ? '<div class="vacio">No hay prendas en ese talle por ahora.</div>' : '<div class="vacio">No hay prendas en esta categoría por ahora.</div>');
+  }).join('') : !CATALOGO.length ? (!cargando && !errorCarga && !DEMO ? cuentaHTML() : `<div class="vacio">${cargando ? 'Cargando…' : errorCarga ? 'No pudimos cargar el catálogo. Revisá tu conexión y recargá la página.' : 'Muy pronto: estamos preparando la colección. 👀'}</div>`) : (tallesSel.size ? '<div class="vacio">No hay prendas en ese talle por ahora.</div>' : '<div class="vacio">No hay prendas en esta categoría por ahora.</div>'));
 }
 function pintarBolsa() {
   const total = bolsa.reduce((s, x) => s + x.precio, 0);
@@ -243,6 +252,8 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-c]'); if (c) { filtro = c.dataset.c; pintarChips(); pintarGrilla(); window.scrollTo({ top: $('nav').offsetTop, behavior: 'smooth' }); return; }
   const tf = e.target.closest('[data-tf]');
   if (tf) { const v = tf.dataset.tf; if (!v) tallesSel.clear(); else if (tallesSel.has(v)) tallesSel.delete(v); else tallesSel.add(v); pintarTalles(); pintarGrilla(); return; }
+  const rv = e.target.closest('.t[data-res]');
+  if (rv) { toast('Talle ' + (rv.dataset.t === 'U' ? 'único' : rv.dataset.t) + ' en reserva: si no se paga en 2 h vuelve a estar disponible', 3200); return; }
   const t = e.target.closest('.t[data-num]');
   if (t) {
     const m = CATALOGO.find(x => x.num === +t.dataset.num), tt = t.dataset.t;
@@ -332,7 +343,7 @@ async function cargar() {
       const r = await fetch(BASE_URL + '/rest/v1/rpc/catalogo_publico', { method: 'POST', headers: { apikey: BASE_KEY, 'Content-Type': 'application/json' }, body: '{}' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
-      CATALOGO = (Array.isArray(d) ? d : []).map(m => ({ num: +m.num, nombre: m.nombre || '', categoria: m.categoria || 'Otro', precio: +m.precio || 0, fotos: (m.fotos || []).map(urlFoto), talles: m.talles || {}, id: m.id || null, publicadoEn: m.publicado_en || null }));
+      CATALOGO = (Array.isArray(d) ? d : []).map(m => ({ num: +m.num, nombre: m.nombre || '', categoria: m.categoria || 'Otro', precio: +m.precio || 0, fotos: (m.fotos || []).map(urlFoto), talles: m.talles || {}, reservados: m.reservados || {}, id: m.id || null, publicadoEn: m.publicado_en || null }));
     } catch (e) { console.error(e); errorCarga = true; }
   }
   cargando = false;
