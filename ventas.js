@@ -184,13 +184,13 @@ Object.assign(ACT, {
 // ─── Tarjeta de reserva: hora, cuenta regresiva, cobrar / avisar / liberar ───
 function barraReserva(p) {
   const id = esc(p.id), t = calc(p);
-  const ctas = cuentasPago().filter(c => medioDe(c) !== 'efectivo');
+  const ctas = cuentasPago();
   const cuando = p.reservaHasta
     ? `⏳ Reservado hasta <b>${horaUY(p.reservaHasta)}</b> · <span data-hasta="${esc(p.reservaHasta)}">${faltaTxt(p.reservaHasta)}</span>`
     : '⚠️ Reserva sin hora (pedido de antes)';
   return `<div class="resv${p.reservaHasta && Date.parse(p.reservaHasta) <= Date.now() ? ' venc' : ''}">
     <div class="small">${cuando} · ${fmt(t.total)}</div>
-    <div class="row mt">${ctas.map(c => `<button class="b sm ok" data-act="resPago" data-id="${id}" data-c="${esc(c)}">✅ Pagó ${esc(c)}</button>`).join('')}
+    <div class="row mt">${ctas.map(c => `<button class="b sm ok" data-act="resPago" data-id="${id}" data-c="${esc(c)}">${medioDe(c) === 'efectivo' ? '💵' : '✅'} Pagó ${esc(c)}</button>`).join('')}
       <button class="b sm wa" data-act="resAviso" data-id="${id}">💬 Avisar</button>
       ${p.reservaHasta ? '' : `<button class="b sm" data-act="resPoner" data-id="${id}">⏱ Darle 2 h</button>`}
       <button class="b sm gh" data-act="resLiberar" data-id="${id}">❌ Liberar</button></div>
