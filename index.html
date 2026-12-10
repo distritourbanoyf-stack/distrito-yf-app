@@ -420,9 +420,11 @@ table.t td{padding:7px 6px;border-bottom:1px solid var(--bd);vertical-align:top}
       <div class="row">
         <button class="b seg on" data-act="mvMedio" data-m="efectivo">💵 Efectivo</button>
         <button class="b seg" data-act="mvMedio" data-m="transferencia">🏦 Transferencia</button>
+        <button class="b seg" data-act="mvMedio" data-m="mercadopago">💳 Mercado Pago</button>
         <span class="grow"></span>
         <span class="mono" style="font-size:22px;font-weight:800" id="mv-total">$0</span>
       </div>
+      <div id="mv-mp"></div>
       <button class="b ok lg blk mt" data-act="cobrarVenta">Cobrar</button>
       <div id="mv-boleta"></div>
     </div>
@@ -1652,7 +1654,9 @@ function renderMostrador() {
   }
   $('#mv-cli').innerHTML = cliHTML;
   $('#mv-items').innerHTML = itemsHTML(M.items, 'mv');
-  $('#mv-total').textContent = fmt(M.items.reduce((s, x) => s + x.precio * x.qty, 0));
+  const sub = M.items.reduce((s, x) => s + x.precio * x.qty, 0), rec = recargoMano(sub, M.medio);
+  $('#mv-total').textContent = fmt(sub + rec);
+  $('#mv-mp').innerHTML = M.medio === 'mercadopago' ? `<div class="alert pe mt">💳 Prendas ${fmt(sub)} + Mercado Pago ${recargoMP()}% ${fmt(rec)} = <b>cobrar ${fmt(sub + rec)}</b><div class="small mt">El pago se hace por fuera: QR o link de Mercado Pago por ese total.</div></div>` : '';
   // Cambio
   const cc = C.cli && cliById(C.cli);
   let mc = '';
@@ -1682,12 +1686,20 @@ function itemsHTML(items, lista) {
   if (!items.length) return '<div class="small muted">Nada cargado</div>';
   return items.map((pr, i) => `<div class="pr"><div class="pr-n">${esc(pr.nombre)}${pr.codigo ? '<small>' + esc(pr.codigo) + '</small>' : '<small>manual</small>'}</div><span class="mono">x${pr.qty}</span><div class="pr-p">${precioHTML(pr)}</div><button class="b sm dan" data-act="mosDel" data-l="${lista}" data-i="${i}">✕</button></div>`).join('');
 }
+/** Venta en mano: recargo de Mercado Pago (mismo % que en Config) sobre las prendas. */
+const recargoMano = (sub, medio) => medio === 'mercadopago' ? Math.round(sub * recargoMP() / 100) : 0;
+const MEDIO_MANO = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'Mercado Pago' };
+const medioTxtV = v => MEDIO_MANO[v.medio] || v.medio || '';
+/** Lo cobrado de verdad (prendas + recargo). v.total queda solo prendas, para que los números de venta no cambien. */
+const cobradoV = v => (+v.total || 0) + (+v.recargo || 0);
 function cobrarVenta() {
   if (!puedoAgregar()) return;
   const M = UI.mos;
   if (!M.items.length) return toast('Cargá al menos una prenda');
   const total = M.items.reduce((s, x) => s + x.precio * x.qty, 0);
   const v = { id: uid('v'), tipo: 'venta', fecha: hoyISO(), hora: ahoraISO(), clienteId: M.cli || null, prendas: M.items.map(x => Object.assign({}, x)), total, medio: M.medio };
+  const rec = recargoMano(total, M.medio);
+  if (rec) { v.recargo = rec; v.recargoPct = recargoMP(); }
   DB.mostrador.push(v);
   saveMostrador();
   v.prendas.forEach(pr => moverStock(pr.stockId, -pr.qty, 'mostrador', v.id));
@@ -1695,13 +1707,14 @@ function cobrarVenta() {
   M.items = [];
   render();
   const c = v.clienteId && cliById(v.clienteId);
-  $('#mv-boleta').innerHTML = `<div class="alert ok mt">✓ Venta registrada · ${fmt(total)} · ${v.medio}</div>
+  $('#mv-boleta').innerHTML = `<div class="alert ok mt">✓ Venta registrada · ${fmt(cobradoV(v))} · ${medioTxtV(v)}${rec ? ` (prendas ${fmt(total)} + recargo ${fmt(rec)})` : ''}</div>
     <div class="row mt">${c ? `<button class="b wa" data-act="boletaWA" data-id="${v.id}">💬 Boleta por WhatsApp</button>` : ''}<button class="b" data-act="boletaPrint" data-id="${v.id}">🖨️ Imprimir boleta</button><button class="b gh" data-act="mvNueva">Nueva venta</button></div>
     <div class="msg">${esc(textoBoleta(v))}</div>`;
 }
 function textoBoleta(v) {
   const l = v.prendas.map(pr => { const x = pr.qty > 1 ? ' x' + pr.qty : ''; return pr.precioLista > pr.precio ? `- ${pr.nombre}${x}: ~${fmt(pr.precioLista * pr.qty)}~ *${fmt(pr.precio * pr.qty)}*` : `- ${pr.nombre}${x}: ${fmt(pr.precio * pr.qty)}`; }).join('\n');
-  return `🧾 *${negocio('nombre')}*\n${fechaUY(v.fecha)}\n\n${l}\n\n*Total: ${fmt(v.total)}*\nPagado en ${v.medio} ✓\n\n¡Gracias! 💛\n(comprobante interno, no es factura)`;
+  const r = +v.recargo ? `Subtotal: ${fmt(v.total)}\nRecargo Mercado Pago ${v.recargoPct || recargoMP()}%: ${fmt(v.recargo)}\n` : '';
+  return `🧾 *${negocio('nombre')}*\n${fechaUY(v.fecha)}\n\n${l}\n\n${r}*Total: ${fmt(cobradoV(v))}*\nPagado en ${medioTxtV(v)} ✓\n\n¡Gracias! 💛\n(comprobante interno, no es factura)`;
 }
 function registrarCambio() {
   if (!puedoAgregar()) return;
@@ -2043,7 +2056,7 @@ const ACT = {
   cobrarVenta: () => cobrarVenta(),
   mvNueva: () => { $('#mv-boleta').innerHTML = ''; UI.mos.cli = null; render(); $('#cpm-in').focus(); },
   boletaWA: d => { const v = DB.mostrador.find(x => x.id === d.id), c = cliById(v.clienteId); if (!c.tel && !pedirTel(c)) return; abrirWA(c.tel, textoBoleta(v)); },
-  boletaPrint: d => { const v = DB.mostrador.find(x => x.id === d.id); imprimir(`<div class="boleta"><b style="font-size:14pt">🧾 ${esc(negocio('nombre'))}</b><div>${fechaUY(v.fecha)}</div><table class="mt">${v.prendas.map(pr => `<tr><td>${esc(pr.nombre)}${pr.qty > 1 ? ' x' + pr.qty : ''}</td><td style="text-align:right">${pr.precioLista > pr.precio ? '<s>' + fmt(pr.precioLista * pr.qty) + '</s> ' : ''}${fmt(pr.precio * pr.qty)}</td></tr>`).join('')}</table><hr><div style="font-size:14pt"><b>Total: ${fmt(v.total)}</b></div><div>Pagado en ${esc(v.medio)} ✓</div><div style="margin-top:3mm">¡Gracias! 💛</div><div style="font-size:8pt;margin-top:2mm">Comprobante interno, no es factura</div></div>`, 'boleta'); },
+  boletaPrint: d => { const v = DB.mostrador.find(x => x.id === d.id); imprimir(`<div class="boleta"><b style="font-size:14pt">🧾 ${esc(negocio('nombre'))}</b><div>${fechaUY(v.fecha)}</div><table class="mt">${v.prendas.map(pr => `<tr><td>${esc(pr.nombre)}${pr.qty > 1 ? ' x' + pr.qty : ''}</td><td style="text-align:right">${pr.precioLista > pr.precio ? '<s>' + fmt(pr.precioLista * pr.qty) + '</s> ' : ''}${fmt(pr.precio * pr.qty)}</td></tr>`).join('')}</table><hr>${+v.recargo ? `<div>Subtotal: ${fmt(v.total)}</div><div>Recargo Mercado Pago ${v.recargoPct || recargoMP()}%: ${fmt(v.recargo)}</div>` : ''}<div style="font-size:14pt"><b>Total: ${fmt(cobradoV(v))}</b></div><div>Pagado en ${esc(medioTxtV(v))} ✓</div><div style="margin-top:3mm">¡Gracias! 💛</div><div style="font-size:8pt;margin-top:2mm">Comprobante interno, no es factura</div></div>`, 'boleta'); },
   registrarCambio: () => registrarCambio(),
   // Config
   guardarConfig: () => guardarConfigUI(),

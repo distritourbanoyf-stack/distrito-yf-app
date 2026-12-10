@@ -2455,9 +2455,10 @@ function renderVentas() {
       ${tile('Ventas', fmt(ventas.reduce((s, v) => s + (+v.total || 0), 0)), 'c-ac', `${ventas.length} ventas`)}
       ${tile('Efectivo', fmt(sumM('efectivo')), 'c-ok')}
       ${tile('Transferencia', fmt(sumM('transferencia')), 'c-bl')}
+      ${sumM('mercadopago') ? tile('Mercado Pago', fmt(sumM('mercadopago')), 'c-bl', `+ recargo ${fmt(ventas.filter(v => v.medio === 'mercadopago').reduce((s, v) => s + (+v.recargo || 0), 0))}`) : ''}
       ${tile('Cambios', cambios.length, '', `cobrado ${fmt(cambios.filter(v => v.diferencia > 0).reduce((s, v) => s + v.diferencia, 0))} · a favor ${fmt(-cambios.filter(v => v.diferencia < 0).reduce((s, v) => s + v.diferencia, 0))}`)}
     </div>
-    ${vm.length ? `<div class="sec-t">Movimientos del mes</div>${[...vm].reverse().slice(0, 40).map(v => `<div class="mov"><span><span class="mono muted">${fechaUY(v.fecha, 1)}</span> · ${v.tipo === 'cambio' ? '🔄 Cambio' : '🛒 Venta'} · ${esc(cli(v.clienteId))}${v.tipo === 'venta' ? ' <span class="muted">· ' + esc(v.medio || '') + '</span>' : ''}</span><b class="mono">${v.tipo === 'cambio' ? (v.diferencia > 0 ? '+' + fmt(v.diferencia) : v.diferencia < 0 ? 'a favor ' + fmt(-v.diferencia) : '$0') : fmt(v.total)}</b></div>`).join('')}` : '<div class="small muted mt">Sin movimientos de mostrador este mes.</div>'}
+    ${vm.length ? `<div class="sec-t">Movimientos del mes</div>${[...vm].reverse().slice(0, 40).map(v => `<div class="mov"><span><span class="mono muted">${fechaUY(v.fecha, 1)}</span> · ${v.tipo === 'cambio' ? '🔄 Cambio' : '🛒 Venta'} · ${esc(cli(v.clienteId))}${v.tipo === 'venta' ? ' <span class="muted">· ' + esc(v.medio === 'mercadopago' ? 'Mercado Pago' : v.medio || '') + (+v.recargo ? ' (+' + fmt(v.recargo) + ' recargo)' : '') + '</span>' : ''}</span><b class="mono">${v.tipo === 'cambio' ? (v.diferencia > 0 ? '+' + fmt(v.diferencia) : v.diferencia < 0 ? 'a favor ' + fmt(-v.diferencia) : '$0') : fmt(v.total)}</b></div>`).join('')}` : '<div class="small muted mt">Sin movimientos de mostrador este mes.</div>'}
   </div>`;
   // Prendas manuales
   html += `<div class="card"><div class="card-t">✍️ Prendas manuales vendidas por live</div>
