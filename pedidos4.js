@@ -9,13 +9,13 @@
    ══════════════════════════════════════════════════════════════ */
 
 // ─── Prendas y talles ─────────────────────────────────────────
-const esPrenda = s => /^P\d+(-[A-Z0-9]+)?$/i.test(String(s || '').trim());
+const esPrenda = s => /^(P\d+(-[A-Z0-9]+)?|D\d{4})$/i.test(String(s || '').trim());   // D0001 = etiqueta nueva; P0001 = vieja
 const modeloDeStock = id => { const s = id && DB.stock.find(x => x.id === id); return s ? s.modeloId || null : null; };
 const modeloActNum = n => (DB.modelos || []).find(m => m.activo !== false && +m.num === +n);
 const tallesDe = m => DB.stock.filter(s => s.modeloId === m.id && s.activo !== false).sort((a, b) => ordenTalle(a.talle) - ordenTalle(b.talle));   // ordenTalle: talles.js
 /** "P142-M", "142-M", "142" (talle único) → la fila de stock de ese talle. */
 function varPorCodigo(txt) {
-  const q = String(txt || '').trim().replace(/^P(?=\d)/i, '').toUpperCase();
+  const q = String(txt || '').trim().replace(/^P(?=\d)|^D(?=\d{4}$)/i, '').toUpperCase();
   if (!q) return null;
   return stockActivo().find(s => String(s.codigo).toUpperCase() === q) || null;
 }

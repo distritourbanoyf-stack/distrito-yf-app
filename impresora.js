@@ -5,7 +5,7 @@
    - Envíos: térmica 10×15 o hoja A4.
    - Rollo chico (etiqueta de prenda y etiqueta del live): ancho × alto en mm, o hoja A4 para recortar.
    Etiqueta de prenda: código de 4 cifras grande, código de barras (lee el escáner USB), talle y precio.
-   El código de barras lleva "P" adelante (P0001): así el escáner distingue una prenda de un pedido.
+   El código de barras lleva "D" adelante (D0001; antes "P0001", que se sigue leyendo): así el escáner distingue una prenda de un pedido, y la D no choca con los códigos de la otra tienda.
    ══════════════════════════════════════════════════════════════ */
 const IMP_KEY = 'emma_impresora';
 const IMP_MEDIDAS = [[50, 30], [40, 30], [50, 25], [40, 20], [60, 40]];
@@ -90,8 +90,8 @@ function etqPrendaChicaHTML(p, c) {
   const nomPt = !nom ? 0 : dos ? Math.max(5 * k, Math.min(9 * k, tagPt * 0.6, libre / ((Math.ceil(nom.length / 2) + 2) * 0.62 * MM))) : Math.max(5 * k, Math.min(10 * k, uno));
   return `<div class="pch" style="width:${w}mm;height:${h}mm">
     <div class="r1"><span class="nm${dos ? ' n2' : ''}" style="font-size:${nomPt.toFixed(1)}pt">${esc(nom)}</span><span class="ta" style="font-size:${tagPt.toFixed(1)}pt">${esc(tag)}</span></div>
-    <div class="bc">${code128SVG('P' + (p.codigo || ''))}</div>
-    <div class="r3"><span class="cd" style="font-size:${pt(13)}">${esc(p.codigo || '')}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
+    <div class="bc">${code128SVG('D' + (p.codigo || ''))}</div>
+    <div class="r3"><span class="cd" style="font-size:${pt(13)}">${p.codigo ? 'D' + esc(p.codigo) : ''}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
   </div>`;
 }
 /** Imprime etiquetas chicas (HTML ya armado) con el tamaño de este equipo. */

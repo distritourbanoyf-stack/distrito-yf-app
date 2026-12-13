@@ -48,7 +48,7 @@ agregarPrenda = function (p, pr) {
 // ─── Código de prenda de 4 cifras ─────────────────────────────
 /** "0001", "P0001" (escáner) o el código viejo ("142-M", "P142-M") → la fila de stock. */
 varPorCodigo = function (txt) {
-  const q = String(txt || '').trim().replace(/^P(?=\d)/i, '').toUpperCase();
+  const q = String(txt || '').trim().replace(/^P(?=\d)|^D(?=\d{4}$)/i, '').toUpperCase();
   if (!q) return null;
   const ok = s => String(s.codigo || '').toUpperCase() === q || String(s.codigoViejo || '').toUpperCase() === q;
   return stockActivo().find(ok) || null;
@@ -57,7 +57,7 @@ varPorCodigo = function (txt) {
 const _qlInputP3 = qlInput;
 qlInput = function (px) {
   const q = ($('#' + px + '-txt') || {}).value || '';
-  if (/^\d{4}$/.test(q.trim()) && varPorCodigo(q)) { QL[px].q = q.trim(); return _qlInput(px); }
+  if (/^D?\d{4}$/i.test(q.trim()) && varPorCodigo(q)) { QL[px].q = q.trim(); return _qlInput(px); }
   return _qlInputP3(px);
 };
 

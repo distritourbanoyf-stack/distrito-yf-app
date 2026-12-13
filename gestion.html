@@ -540,7 +540,7 @@ function sincronizarVariantes(m) {
 }
 /** La fila de stock de un código de prenda: "0001", "P0001" (escáner) o el código viejo ("142-M", "P142-M"). */
 function varDeCodigo(txt) {
-  const q = String(txt || '').trim().replace(/^P(?=\d)/i, '').toUpperCase(); if (!q) return null;
+  const q = String(txt || '').trim().replace(/^P(?=\d)|^D(?=\d{4}$)/i, '').toUpperCase(); if (!q) return null;
   const ok = s => String(s.codigo || '').toUpperCase() === q || String(s.codigoViejo || '').toUpperCase() === q;
   return DB.stock.find(s => s.activo !== false && ok(s)) || DB.stock.find(ok) || null;
 }
@@ -1877,7 +1877,7 @@ function refTxt(m) {
 /** Talles agotados de un modelo que todavía tiene otros talles (para avisar "se acabó el 40"). */
 const agotados = m => { const v = variantesDe(m.id).filter(s => s.activo !== false); return v.length > 1 && v.some(s => (+s.stock || 0) > 0) ? v.filter(s => (+s.stock || 0) <= 0).map(s => s.talle) : []; };
 function renderStock() {
-  const S = UI.stk, q = norm(String(S.q || '').trim().replace(/^P(?=\d)/i, '')), costos = mapaCostos();
+  const S = UI.stk, q = norm(String(S.q || '').trim().replace(/^P(?=\d)|^D(?=\d{4}$)/i, '')), costos = mapaCostos();
   const act = modelosActivos();
   const vAct = DB.stock.filter(s => s.activo !== false);
   const und = vAct.reduce((s, a) => s + Math.max(0, +a.stock || 0), 0);
