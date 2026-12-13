@@ -2104,9 +2104,9 @@ function etqPrendaHTML(s) {
 let ETQ = [];
 let ETQ_LOTE = [];   // etiquetas de las variantes cargadas con "+ Agregar variante" (salen todas juntas con la última)
 /** Ventana para elegir cuántas etiquetas de cada talle imprimir. items: [{ sid, qty }] */
-function abrirEtiquetas(items, titulo) {
+function abrirEtiquetas(items, titulo, elegir) {   // elegir: arranca todo en 0 para marcar por modelo
   const junt = new Map();
-  for (const it of items || []) if (it.qty > 0) junt.set(it.sid, (junt.get(it.sid) || 0) + it.qty);
+  for (const it of items || []) if (it.qty > 0 || elegir) junt.set(it.sid, (junt.get(it.sid) || 0) + (+it.qty || 0));
   ETQ = [...junt].map(([sid, qty]) => ({ sid, qty })).filter(e => stockById(e.sid));
   if (!ETQ.length) { if (titulo) toast(titulo); return; }
   pintarEtiquetas(titulo);
@@ -2115,15 +2115,30 @@ function pintarEtiquetas(titulo) {
   const total = ETQ.reduce((n, e) => n + (+e.qty || 0), 0);
   const sinPv = ETQ.filter(e => { const s = stockById(e.sid), m = s && modeloById(s.modeloId); return !num(m ? m.precioVenta : s.precioVenta); }).length;
   showModal(`${titulo ? `<div class="alert ok mb">${esc(titulo)}</div>` : ''}<h3>🏷️ Etiquetas de prenda</h3>
-    <p class="small muted mb">Una por unidad, para pegarle a cada prenda. Ajustá las cantidades si hace falta (0 = no imprimir).</p>
+    <p class="small muted mb">Marcá ☑ los modelos que querés imprimir (pone una etiqueta por unidad en stock). Podés cambiar la cantidad de cada talle (0 = no imprimir).</p>
     ${sinPv ? `<div class="alert pe mb">⚠️ ${sinPv} sin precio de venta: salen sin precio.</div>` : ''}
-    <div style="max-height:46vh;overflow-y:auto">${ETQ.map((e, i) => { const s = stockById(e.sid), m = modeloById(s.modeloId); return `<div class="vt"><span class="cod">D${esc(s.codigo)}</span><span class="grow small">${esc(m ? m.nombre : s.descripcion)}${m && (varTxt(m) || s.talle !== 'U') ? ' · <b>' + esc([varTxt(m), s.talle === 'U' ? '' : s.talle].filter(Boolean).join(' ')) + '</b>' : ''}</span><input class="in-xs" type="number" inputmode="numeric" min="0" data-eti="${i}" value="${e.qty}"></div>`; }).join('')}</div>
+    <div style="max-height:46vh;overflow-y:auto">${etqGruposHTML()}</div>
     <div class="row mt"><button class="b sm" data-act="etqCero">0 a todas</button><button class="b sm" data-act="etqStock">Todo el stock</button></div>
     <div class="small muted mt">Vista previa (${esc(impChicoTxt())}, se cambia en ⚙️ Config):</div>
     <div style="zoom:1.7;width:fit-content;outline:1px solid #888;margin-top:4px;background:#fff">${ETQ[0] && stockById(ETQ[0].sid) ? etqPrendaHTML(stockById(ETQ[0].sid)) : ''}</div>
-    <div class="row mt"><button class="b pri" data-act="etqImprimir">🖨️ Imprimir ${total} etiqueta${total === 1 ? '' : 's'}</button><button class="b gh" data-act="closeModal">Ahora no</button></div>`);
+    <div class="row mt"><button class="b pri" data-act="etqImprimir"${total ? '' : ' disabled'}>🖨️ Imprimir seleccionadas (${total})</button><button class="b gh" data-act="closeModal">Ahora no</button></div>`);
   $('#mbox').dataset.tipo = 'etq';
 }
+/** Lista del modal agrupada por modelo: ☑ por modelo (marca o desmarca todos sus talles) + cantidad por talle. */
+function etqGruposHTML() {
+  const grupos = new Map();
+  ETQ.forEach((e, i) => { const s = stockById(e.sid); if (!s) return; const k = s.modeloId || s.id; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push([e, i, s]); });
+  return [...grupos].map(([k, filas]) => {
+    const m = modeloById(k), on = filas.some(([e]) => +e.qty > 0), n = filas.reduce((t, [e]) => t + (+e.qty || 0), 0);
+    return `<div style="border-top:1px solid var(--bd,#333);padding:6px 0">
+      <label class="row" style="gap:8px;cursor:pointer;font-weight:700"><input type="checkbox" data-chg="etqMod" data-m="${esc(k)}"${on ? ' checked' : ''} style="width:20px;height:20px">
+        <span class="grow">${m ? esc(m.num + ' · ' + nomVar(m)) : esc(filas[0][2].descripcion || '')}</span><span class="small muted">${n} etiq.</span></label>
+      ${filas.map(([e, i, s]) => `<div class="vt" style="padding-left:28px"><span class="cod">D${esc(s.codigo)}</span><span class="grow small">${s.talle === 'U' ? 'Único' : 'Talle <b>' + esc(s.talle) + '</b>'} · stock ${+s.stock || 0}</span><input class="in-xs" type="number" inputmode="numeric" min="0" data-eti="${i}" value="${e.qty}"></div>`).join('')}
+    </div>`;
+  }).join('');
+}
+/** Pasa lo tipeado en las cantidades a ETQ (antes de repintar). */
+function etqLeer() { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); }
 function imprimirEtiquetas(lista) {
   const html = lista.flatMap(e => { const s = stockById(e.sid); return s ? Array(Math.max(0, +e.qty || 0)).fill(etqPrendaHTML(s)) : []; });
   if (!html.length) return toast('No hay etiquetas para imprimir');
@@ -2538,9 +2553,9 @@ const ACT = {
       </div>`; }).join('') : '<p class="muted">Todavía no hay ventas desde el live de Emma.</p>'}</div>
       <div class="row mt"><button class="b gh" data-act="closeModal">Cerrar</button></div>`);
   },
-  etqCero: () => { ETQ.forEach(e => { e.qty = 0; }); pintarEtiquetas(); },
+  etqCero: () => { etqLeer(); ETQ.forEach(e => { e.qty = 0; }); pintarEtiquetas(); },
   etqStock: () => { ETQ.forEach(e => { const s = stockById(e.sid); e.qty = Math.max(0, +(s && s.stock) || 0); }); pintarEtiquetas(); },
-  etqTodo: () => { const items = stockActivo().filter(s => +s.stock > 0).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo))).map(s => ({ sid: s.id, qty: +s.stock })); if (!items.length) return toast('No hay stock para etiquetar'); abrirEtiquetas(items); },
+  etqTodo: () => { const items = stockActivo().filter(s => +s.stock > 0).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo))).map(s => ({ sid: s.id, qty: 0 })); if (!items.length) return toast('No hay stock para etiquetar'); abrirEtiquetas(items, null, true); },
   etqImprimir: () => { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); imprimirEtiquetas(ETQ); },
   etqProbar: () => {
     const s = DB.stock.find(x => x.activo !== false && x.modeloId && x.talle !== 'U') || DB.stock.find(x => x.activo !== false && x.modeloId);
@@ -2624,6 +2639,7 @@ const ACT = {
 };
 Object.assign(ACT, impresoraACT());
 const CHG = {
+  etqMod: (d, el) => { etqLeer(); ETQ.forEach(e => { const s = stockById(e.sid); if (s && (s.modeloId || s.id) === d.m) e.qty = el.checked ? Math.max(1, +s.stock || 0) : 0; }); pintarEtiquetas(); },
   ajMot: () => { const o = $('#aj-otro'); if (o) o.hidden = $('#aj-mot').value !== 'otro'; },
 
   formNom: (d, el) => formNombre(d.px),
