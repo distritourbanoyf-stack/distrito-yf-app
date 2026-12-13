@@ -36,7 +36,11 @@ function impresoraGuardar(patch) {
   return impresora();
 }
 const impEnviosTermica = () => impresora().envios === 'termica';
-const impChicoTxt = () => { const c = impresora(); return c.chicoA4 ? 'Hoja A4 para recortar' : `Rollo ${c.chicoW} × ${c.chicoH} mm`; };
+/* Hoja A4 (13/12): 4 columnas × 9 filas = 36 etiquetas, ocupando todo el ancho y el largo (márgenes 5 mm, 2 mm entre etiquetas para recortar). */
+const A4_COLS = 4, A4_FILAS = 9, A4_MARGEN = 5, A4_GAP = 2;
+const A4_W = +((210 - 2 * A4_MARGEN - (A4_COLS - 1) * A4_GAP) / A4_COLS).toFixed(2);    // 48,5 mm
+const A4_H = +((297 - 2 * A4_MARGEN - (A4_FILAS - 1) * A4_GAP) / A4_FILAS - 0.15).toFixed(2);   // ~30 mm
+const impChicoTxt = () => { const c = impresora(); return c.chicoA4 ? `Hoja A4 para recortar (${A4_COLS * A4_FILAS} por hoja)` : `Rollo ${c.chicoW} × ${c.chicoH} mm`; };
 
 /* ── Code 128-B en SVG (sin internet) ── */
 const IMP_C128 = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
@@ -106,7 +110,7 @@ function ptQueEntra(txt, mm, max, min, b, ls) {
     Todos los textos se achican solos para que entren enteros (nombre, variante + talle, precio, código). */
 function etqPrendaChicaHTML(p, c) {
   c = c || impresora();
-  const w = c.chicoA4 ? 50 : c.chicoW, h = c.chicoA4 ? 30 : c.chicoH;
+  const w = c.chicoA4 ? A4_W : c.chicoW, h = c.chicoA4 ? A4_H : c.chicoH;
   const k = Math.min(w / 50, h / 30);
   const ancho = w - 2.8 - 0.4;   // padding 1,4 mm por lado + margen de seguridad
   const t = String(p.talle || 'U'), u = t === 'U', vr = String(p.variante || '').trim().toUpperCase();
@@ -145,7 +149,7 @@ function etqPrendaChicaHTML(p, c) {
 function imprimirChicas(html, clase) {
   const c = impresora(), sel = '#print-area .' + (clase || 'pch');
   $('#print-page').textContent = c.chicoA4
-    ? `@page{size:A4;margin:8mm} @media print{#print-area{display:grid!important;grid-template-columns:repeat(3,50mm);grid-auto-rows:30mm;gap:2mm}} ${sel}{width:50mm;height:30mm;outline:.2mm dashed #999;page-break-after:auto;break-after:auto;page-break-inside:avoid}`
+    ? `@page{size:A4;margin:${A4_MARGEN}mm} @media print{#print-area{display:grid!important;grid-template-columns:repeat(${A4_COLS},${A4_W}mm);grid-auto-rows:${A4_H}mm;gap:${A4_GAP}mm}} ${sel}{width:${A4_W}mm;height:${A4_H}mm;outline:.2mm dashed #999;overflow:hidden;page-break-after:auto;break-after:auto;page-break-inside:avoid}`
     : `@page{size:${c.chicoW}mm ${c.chicoH}mm;margin:0} ${sel}{width:${c.chicoW}mm;height:${c.chicoH}mm}`;
   $('#print-area').innerHTML = html;
   setTimeout(() => window.print(), 60);
