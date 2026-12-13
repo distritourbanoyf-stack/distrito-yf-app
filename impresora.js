@@ -37,8 +37,8 @@ function impresoraGuardar(patch) {
 }
 const impEnviosTermica = () => impresora().envios === 'termica';
 /* Hoja A4 (13/12): 4 columnas × 9 filas = 36 etiquetas, ocupando todo el ancho y el largo (márgenes 5 mm, 2 mm entre etiquetas para recortar). */
-const A4_COLS = 4, A4_FILAS = 9, A4_MARGEN = 5, A4_GAP = 2;
-const A4_W = +((210 - 2 * A4_MARGEN - (A4_COLS - 1) * A4_GAP) / A4_COLS).toFixed(2);    // 48,5 mm
+const A4_COLS = 4, A4_FILAS = 9, A4_MARGEN = 6, A4_MARGEN_X = 9, A4_GAP = 2;   // 13/12: más margen a los costados (la impresora cortaba la columna izquierda)
+const A4_W = +((210 - 2 * A4_MARGEN_X - (A4_COLS - 1) * A4_GAP) / A4_COLS).toFixed(2);    // 46 mm
 const A4_H = +((297 - 2 * A4_MARGEN - (A4_FILAS - 1) * A4_GAP) / A4_FILAS - 0.15).toFixed(2);   // ~30 mm
 const impChicoTxt = () => { const c = impresora(); return c.chicoA4 ? `Hoja A4 para recortar (${A4_COLS * A4_FILAS} por hoja)` : `Rollo ${c.chicoW} × ${c.chicoH} mm`; };
 
@@ -84,7 +84,7 @@ const codEtiqueta = c => 'D' + String(c || '');
 .pch .r3{flex:1;min-height:0;display:flex;align-items:stretch;gap:0;margin-top:.6mm}
 .pch .qr{flex-shrink:0;box-sizing:border-box;background:#fff}
 .pch .qr svg{width:100%;height:100%;display:block}
-.pch .bcw{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+.pch .bcw{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;box-sizing:border-box}
 .pch .bc{flex:1;min-height:0}
 .pch .bc svg{width:100%;height:100%;display:block}
 .pch .cd{font-weight:900;letter-spacing:.3mm;text-align:center;margin-top:.4mm}
@@ -112,7 +112,8 @@ function etqPrendaChicaHTML(p, c) {
   c = c || impresora();
   const w = c.chicoA4 ? A4_W : c.chicoW, h = c.chicoA4 ? A4_H : c.chicoH;
   const k = Math.min(w / 50, h / 30);
-  const ancho = w - 2.8 - 0.4;   // padding 1,4 mm por lado + margen de seguridad
+  const padX = c.chicoA4 ? 2.2 : 1.4;   // en A4 el contenido se aleja más del corte
+  const ancho = w - 2 * padX - 0.4;
   const t = String(p.talle || 'U'), u = t === 'U', vr = String(p.variante || '').trim().toUpperCase();
   const tag = vr ? vr + (u ? '' : ' ' + t) : (u ? 'ÚNICO' : t);
   const cod = p.codigo ? codEtiqueta(p.codigo) : '';
@@ -136,7 +137,7 @@ function etqPrendaChicaHTML(p, c) {
   const qrLado = Math.max(7, Math.min(20 * k, r3h - 1));
   const qrPad = 1;
   const codPt = ptQueEntra(cod, ancho - (qrLado + 2 * qrPad) - 2, 15 * k, 6, true, 0.3);
-  return `<div class="pch" style="width:${w}mm;height:${h}mm">
+  return `<div class="pch" style="width:${w}mm;height:${h}mm;padding:1.2mm ${padX}mm">
     <div class="r1"><span class="mk" style="font-size:${mkPt.toFixed(2)}pt">${mk}</span><span class="ta" style="font-size:${tagPt.toFixed(2)}pt">${esc(tag)}</span></div>
     <div class="r2" style="margin-top:.5mm"><span class="nm${dos ? ' n2' : ''}" style="font-size:${nomPt.toFixed(2)}pt">${esc(nom)}</span><span class="pr" style="font-size:${prPt.toFixed(2)}pt">${precio}</span></div>
     <div class="r3">
@@ -149,7 +150,7 @@ function etqPrendaChicaHTML(p, c) {
 function imprimirChicas(html, clase) {
   const c = impresora(), sel = '#print-area .' + (clase || 'pch');
   $('#print-page').textContent = c.chicoA4
-    ? `@page{size:A4;margin:${A4_MARGEN}mm} @media print{#print-area{display:grid!important;grid-template-columns:repeat(${A4_COLS},${A4_W}mm);grid-auto-rows:${A4_H}mm;gap:${A4_GAP}mm}} ${sel}{width:${A4_W}mm;height:${A4_H}mm;outline:.2mm dashed #999;overflow:hidden;page-break-after:auto;break-after:auto;page-break-inside:avoid}`
+    ? `@page{size:A4;margin:${A4_MARGEN}mm ${A4_MARGEN_X}mm} @media print{#print-area{display:grid!important;grid-template-columns:repeat(${A4_COLS},${A4_W}mm);grid-auto-rows:${A4_H}mm;gap:${A4_GAP}mm}} ${sel}{width:${A4_W}mm;height:${A4_H}mm;outline:.2mm dashed #999;overflow:hidden;page-break-after:auto;break-after:auto;page-break-inside:avoid}`
     : `@page{size:${c.chicoW}mm ${c.chicoH}mm;margin:0} ${sel}{width:${c.chicoW}mm;height:${c.chicoH}mm}`;
   $('#print-area').innerHTML = html;
   setTimeout(() => window.print(), 60);
