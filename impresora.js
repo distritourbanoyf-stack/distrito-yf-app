@@ -28,6 +28,8 @@ function impresora() {
   c.chicoH = Math.min(80, Math.max(12, +c.chicoH || 30));
   c.envios = c.envios === 'termica' ? 'termica' : 'a4';
   c.chicoA4 = !!c.chicoA4;
+  c.a4X = Math.max(-15, Math.min(15, +c.a4X || 0));   // corrimiento de la hoja A4 (mm): + = derecha
+  c.a4Y = Math.max(-15, Math.min(15, +c.a4Y || 0));   // + = abajo
   return c;
 }
 function impresoraGuardar(patch) {
@@ -150,7 +152,7 @@ function etqPrendaChicaHTML(p, c) {
 function imprimirChicas(html, clase) {
   const c = impresora(), sel = '#print-area .' + (clase || 'pch');
   $('#print-page').textContent = c.chicoA4
-    ? `@page{size:A4;margin:${A4_MARGEN}mm ${A4_MARGEN_X}mm} @media print{#print-area{display:grid!important;grid-template-columns:repeat(${A4_COLS},${A4_W}mm);grid-auto-rows:${A4_H}mm;gap:${A4_GAP}mm}} ${sel}{width:${A4_W}mm;height:${A4_H}mm;outline:.2mm dashed #999;overflow:hidden;page-break-after:auto;break-after:auto;page-break-inside:avoid}`
+    ? `@page{size:A4;margin:${A4_MARGEN + c.a4Y}mm ${A4_MARGEN_X - c.a4X}mm ${A4_MARGEN - c.a4Y}mm ${A4_MARGEN_X + c.a4X}mm} @media print{#print-area{display:grid!important;grid-template-columns:repeat(${A4_COLS},${A4_W}mm);grid-auto-rows:${A4_H}mm;gap:${A4_GAP}mm}} ${sel}{width:${A4_W}mm;height:${A4_H}mm;outline:.2mm dashed #999;overflow:hidden;page-break-after:auto;break-after:auto;page-break-inside:avoid}`
     : `@page{size:${c.chicoW}mm ${c.chicoH}mm;margin:0} ${sel}{width:${c.chicoW}mm;height:${c.chicoH}mm}`;
   $('#print-area').innerHTML = html;
   setTimeout(() => window.print(), 60);
@@ -166,6 +168,10 @@ function cfgImpresoraHTML() {
     <div class="small" style="font-weight:700;margin:12px 0 4px">Rollo chico (prendas y etiqueta del live)</div>
     <div class="row">${IMP_MEDIDAS.map(([w, h]) => `<button class="b sm seg${!c.chicoA4 && med === w + 'x' + h ? ' on' : ''}" data-act="impChico" data-w="${w}" data-h="${h}">${w} × ${h}</button>`).join('')}<button class="b sm seg${c.chicoA4 ? ' on' : ''}" data-act="impChicoA4">Hoja A4</button></div>
     <div class="row mt"><span class="small muted">Otra medida (mm):</span><input id="imp-w" class="in-xs" type="number" inputmode="numeric" min="20" max="110" value="${c.chicoW}" style="width:64px"><span>×</span><input id="imp-h" class="in-xs" type="number" inputmode="numeric" min="12" max="80" value="${c.chicoH}" style="width:64px"><button class="b sm" data-act="impChicoOtra">Usar</button></div>
+    ${c.chicoA4 ? `<div class="small" style="font-weight:700;margin:12px 0 4px">Ajuste de la hoja A4 (si sale corrida)</div>
+    <div class="row"><span class="small muted">Mover a la derecha (mm, negativo = izquierda):</span><input id="imp-x" class="in-xs" type="number" step="0.5" value="${c.a4X}" style="width:64px"></div>
+    <div class="row mt"><span class="small muted">Mover hacia abajo (mm, negativo = arriba):</span><input id="imp-y" class="in-xs" type="number" step="0.5" value="${c.a4Y}" style="width:64px"></div>
+    <div class="row mt"><button class="b sm" data-act="impA4Ajuste">Guardar ajuste</button><button class="b sm" data-act="impA4Prueba">🖨️ Hoja A4 de prueba</button></div>` : ''}
     <div class="row mt"><button class="b" data-act="impProbar">🖨️ Imprimir una de prueba (prenda)</button></div>
     <p class="small muted mt">Ahora: ${esc(impChicoTxt())}. Para que salga sola, sin la ventana de imprimir: abrí Chrome con <span class="mono">--kiosk-printing</span> y dejá la térmica como impresora predeterminada. En la ventana de imprimir: márgenes "Ninguno" y escala 100 %.</p>`;
 }
@@ -180,6 +186,8 @@ function impresoraACT() {
       if (!(w >= 20 && w <= 110 && h >= 12 && h <= 80)) return toast('Medida entre 20 y 110 de ancho y 12 y 80 de alto');
       impresoraGuardar({ chicoW: w, chicoH: h, chicoA4: false }); pintarCfgImpresora(); toast(`✓ Rollo chico ${w} × ${h} mm`);
     },
+    impA4Ajuste: () => { const x = parseFloat(($('#imp-x') || {}).value) || 0, y = parseFloat(($('#imp-y') || {}).value) || 0; impresoraGuardar({ a4X: x, a4Y: y }); pintarCfgImpresora(); toast(`✓ Hoja A4: ${x} mm a la derecha, ${y} mm abajo`); },
+    impA4Prueba: () => imprimirChicas(Array(A4_COLS * A4_FILAS).fill(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990, nombre: 'Remera de prueba', variante: '' })).join('')),
     impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990, nombre: 'Remera oversize', variante: '' }))
   };
 }
