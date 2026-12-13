@@ -52,46 +52,62 @@ function code128SVG(text) {
   return `<svg viewBox="0 0 ${x + q} 40" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" data-c128="${String(text).replace(/"/g, '')}"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${rects}</g></svg>`;
 }
 
-/* ── Etiqueta chica de prenda ── */
+/* ── QR en SVG (usa qrcode-generator, que cargan Pedidos y Gestión) ── */
+function qrSVG(text) {
+  if (typeof qrcode !== 'function') return '';
+  const qr = qrcode(0, 'M'); qr.addData(String(text)); qr.make();
+  const n = qr.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n} ${n}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" data-qr="${String(text).replace(/"/g, '')}"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+/** Lo que codifican el QR y el código de barras de una prenda: "D" + 4 cifras. */
+const codEtiqueta = c => 'D' + String(c || '');
+
+/* ── Etiqueta chica de prenda (13/12) ──
+   Arriba: DISTRITO YF + talle grande. Medio: nombre (1 renglón) + precio grande.
+   Abajo: QR (cámara del celular) y Code 128 (lector USB), los dos con D0007, y D0007 en texto.
+   En rollos chicos (menos de 45 × 25 mm) va solo el QR. */
 (() => {
   const st = document.createElement('style');
   st.textContent = `
-.pch{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;display:flex;flex-direction:column;padding:1.2mm 1.6mm;overflow:hidden;page-break-after:always;break-after:page;line-height:1}
+.pch{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;display:flex;flex-direction:column;padding:1mm 1.4mm;overflow:hidden;page-break-after:always;break-after:page;line-height:1}
 .pch:last-child{page-break-after:auto;break-after:auto}
-.pch .r1{display:flex;align-items:center;justify-content:space-between;gap:1mm}
-.pch .cd{font-weight:900;letter-spacing:.2mm}
-.pch .ta{font-weight:900;border:.45mm solid #000;border-radius:1mm;padding:.2mm 1mm}
+.pch .r1,/* r2 */.pch .r2{display:flex;align-items:center;justify-content:space-between;gap:1mm;flex-shrink:0}
+.pch .mk{font-weight:900;letter-spacing:.35mm}
+.pch .ta{font-weight:900;border:.45mm solid #000;border-radius:1mm;padding:.2mm 1mm;flex-shrink:0;white-space:nowrap}
 .pch .nm{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pch .nm.n2{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.05}
-.pch .ta{flex-shrink:0;white-space:nowrap}
-.pch .r3{display:flex;align-items:baseline;justify-content:space-between;gap:1mm}
-.pch .bc{flex:1;min-height:0;display:flex;align-items:stretch;margin:.8mm 0}
+.pch .pr{font-weight:900;flex-shrink:0;white-space:nowrap}
+.pch .r3{flex:1;min-height:0;display:flex;align-items:stretch;gap:0;margin-top:.6mm}
+.pch .qr{flex-shrink:0;box-sizing:border-box;background:#fff}
+.pch .qr svg{width:100%;height:100%;display:block}
+.pch .bcw{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+.pch .bc{flex:1;min-height:0}
 .pch .bc svg{width:100%;height:100%;display:block}
-.pch .pr{font-weight:900;text-align:right}
+.pch .cd{font-weight:900;letter-spacing:.3mm;text-align:center;margin-top:.4mm}
 `;
   document.head.appendChild(st);
 })();
-/** p: { codigo, talle, precio } → HTML de una etiqueta, del tamaño del rollo de este equipo. */
+/** p: { codigo, talle, precio, nombre, variante } → HTML de una etiqueta, del tamaño del rollo de este equipo. */
 function etqPrendaChicaHTML(p, c) {
   c = c || impresora();
   const w = c.chicoA4 ? 50 : c.chicoW, h = c.chicoA4 ? 30 : c.chicoH;
-  const k = Math.min(w / 50, h / 30);   // todo escala con la etiqueta
-  const pt = n => (n * k).toFixed(1) + 'pt', MM = 0.3528;   // 1 pt = 0,3528 mm
+  const k = Math.min(w / 50, h / 30), pt = n => (n * k).toFixed(1) + 'pt';
   const t = String(p.talle || 'U'), u = t === 'U', vr = String(p.variante || '').trim().toUpperCase();
-  // Variante pegada al talle y en grande ("NEGRO 40"); sin variante, solo el talle. Nunca se achica por el nombre.
   const tag = vr ? vr + (u ? '' : ' ' + t) : (u ? 'ÚNICO' : t);
-  const ancho = w - 3.2;
-  let tagPt = (u && !vr ? 11 : 16) * k;
-  const tagW = n => tag.length * 0.68 * n * MM + 2.4;
-  if (tagW(tagPt) > ancho * 0.75) tagPt = Math.max(7 * k, (ancho * 0.75 - 2.4) / (tag.length * 0.68 * MM));   // solo si físicamente no entra
-  // El nombre usa lo que queda a la izquierda: se achica él (y si igual no entra, se corta con …)
-  const nom = String(p.nombre || '').trim().toUpperCase(), libre = ancho - tagW(tagPt) - 1;
-  const uno = libre / (Math.max(1, nom.length) * 0.62 * MM), dos = !!nom && nom.includes(' ') && uno < 7 * k;   // si en un renglón queda chico, va en dos
-  const nomPt = !nom ? 0 : dos ? Math.max(5 * k, Math.min(9 * k, tagPt * 0.6, libre / ((Math.ceil(nom.length / 2) + 2) * 0.62 * MM))) : Math.max(5 * k, Math.min(10 * k, uno));
+  const cod = p.codigo ? codEtiqueta(p.codigo) : '';
+  const conBarras = w >= 45 && h >= 25;
+  const r3h = h - 2 - 10 * k;                       // alto que queda para QR / barras (mm)
+  const qrLado = Math.max(8, Math.min(conBarras ? 12 * k : 18, r3h - 2));
+  const qrPad = conBarras ? 1.5 : 1;   // + el margen propio del QR
+  const tagPt = Math.min(15, Math.max(8, 15 - Math.max(0, tag.length - 3) * 1.6)) * k;
+  const nom = String(p.nombre || '').trim().toUpperCase();
   return `<div class="pch" style="width:${w}mm;height:${h}mm">
-    <div class="r1"><span class="nm${dos ? ' n2' : ''}" style="font-size:${nomPt.toFixed(1)}pt">${esc(nom)}</span><span class="ta" style="font-size:${tagPt.toFixed(1)}pt">${esc(tag)}</span></div>
-    <div class="bc">${code128SVG('D' + (p.codigo || ''))}</div>
-    <div class="r3"><span class="cd" style="font-size:${pt(13)}">${p.codigo ? 'D' + esc(p.codigo) : ''}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
+    <div class="r1"><span class="mk" style="font-size:${pt(7)}">DISTRITO YF</span><span class="ta" style="font-size:${tagPt.toFixed(1)}pt">${esc(tag)}</span></div>
+    <div class="r2" style="margin-top:.5mm"><span class="nm" style="font-size:${pt(7.5)}">${esc(nom)}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
+    <div class="r3">
+      <div class="qr" style="width:${(qrLado + 2 * qrPad).toFixed(1)}mm;padding:${qrPad.toFixed(1)}mm">${cod ? qrSVG(cod) : ''}</div>
+      <div class="bcw" style="padding:0 ${conBarras ? 0.5 : 1}mm">${conBarras && cod ? `<div class="bc">${code128SVG(cod)}</div>` : ''}<div class="cd" style="font-size:${pt(conBarras ? 9 : 12)}">${esc(cod)}</div></div>
+    </div>
   </div>`;
 }
 /** Imprime etiquetas chicas (HTML ya armado) con el tamaño de este equipo. */
@@ -128,6 +144,6 @@ function impresoraACT() {
       if (!(w >= 20 && w <= 110 && h >= 12 && h <= 80)) return toast('Medida entre 20 y 110 de ancho y 12 y 80 de alto');
       impresoraGuardar({ chicoW: w, chicoH: h, chicoA4: false }); pintarCfgImpresora(); toast(`✓ Rollo chico ${w} × ${h} mm`);
     },
-    impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990, nombre: 'Remera oversize', variante: 'NEGRO' }))
+    impProbar: () => imprimirChicas(etqPrendaChicaHTML({ codigo: '0001', talle: 'M', precio: 990, nombre: 'Remera oversize', variante: '' }))
   };
 }

@@ -461,8 +461,9 @@ function mov(stockId, cantidad, motivo, ref) {
 /** Código de prenda: 4 cifras que suben solas (0001, 0002…), uno por talle. Si dos equipos eligen el mismo, la base corrige. */
 const esCod4 = c => /^\d{4}$/.test(String(c || ''));
 function nuevoCodigoPrenda() {
-  const mx = DB.stock.reduce((n, s) => esCod4(s.codigo) ? Math.max(n, +s.codigo) : n, 0);
-  return String(mx + 1).padStart(4, '0');
+  const mx = DB.stock.reduce((n, s) => esCod4(s.codigo) && +s.codigo < 9800 ? Math.max(n, +s.codigo) : n, 0);   // 9800-9999: bloque viejo (pruebas), no sigue de ahí
+  let c = mx + 1; while (DB.stock.some(s => +s.codigo === c && esCod4(s.codigo))) c++;
+  return String(c).padStart(4, '0');
 }
 const stockActivo = () => DB.stock.filter(s => s.activo !== false);
 const stockById = id => DB.stock.find(s => s.id === id);
@@ -1893,7 +1894,7 @@ function renderStock() {
   const lib = DB.modelos.length - act.length;   // archivados
   const sinFoto = act.filter(m => tot.get(m.id) > 0 && !fotosDe(m).length).length;
   $('#st-f').innerHTML = [['todos', 'Todos'], ['sinfoto', `📷 Con stock sin fotos (${sinFoto})`], ['cero', `Sin stock (${cero})`], ['poco', `Poco stock (${poco})`], ['agot', `Talle agotado (${agot})`], ['liberados', `📦 Archivados (${lib})`]]
-    .map(([k, t]) => `<button class="b sm seg${S.f === k ? ' on' : ''}" data-act="stkF" data-f="${k}">${t}</button>`).join('');
+    .map(([k, t]) => `<button class="b sm seg${S.f === k ? ' on' : ''}" data-act="stkF" data-f="${k}">${t}</button>`).join('') + `<button class="b sm" data-act="etqTodo">🏷️ Reimprimir etiquetas</button>`;
   let L = S.f === 'liberados' ? DB.modelos.filter(m => m.activo === false) : q ? DB.modelos : act;   // al buscar aparecen también los archivados
   const T = m => tot.has(m.id) ? tot.get(m.id) : totalModelo(m);
   if (S.f === 'cero') L = L.filter(m => !T(m));
@@ -2094,7 +2095,7 @@ function aplicarConteo() {
 }
 
 // ─── ETIQUETAS DE PRENDA (rollo chico) ────────────────────────
-// Código grande, talle bien grande, nombre (2 renglones), precio de lista y QR "P" + código (el escáner distingue prenda / pedido / Grisal).
+// Etiqueta (13/12): DISTRITO YF + talle, nombre + precio, QR y Code 128 con "D" + código (D0007). El escáner distingue prenda / pedido / Grisal.
 /** Etiqueta chica de la prenda (impresora.js): código de 4 cifras, código de barras "P0001", talle y precio. */
 function etqPrendaHTML(s) {
   const m = modeloById(s.modeloId) || {};
@@ -2116,8 +2117,10 @@ function pintarEtiquetas(titulo) {
   showModal(`${titulo ? `<div class="alert ok mb">${esc(titulo)}</div>` : ''}<h3>🏷️ Etiquetas de prenda</h3>
     <p class="small muted mb">Una por unidad, para pegarle a cada prenda. Ajustá las cantidades si hace falta (0 = no imprimir).</p>
     ${sinPv ? `<div class="alert pe mb">⚠️ ${sinPv} sin precio de venta: salen sin precio.</div>` : ''}
-    <div style="max-height:46vh;overflow-y:auto">${ETQ.map((e, i) => { const s = stockById(e.sid), m = modeloById(s.modeloId); return `<div class="vt"><span class="cod">${esc(s.codigo)}</span><span class="grow small">${esc(m ? m.nombre : s.descripcion)}${m && (varTxt(m) || s.talle !== 'U') ? ' · <b>' + esc([varTxt(m), s.talle === 'U' ? '' : s.talle].filter(Boolean).join(' ')) + '</b>' : ''}</span><input class="in-xs" type="number" inputmode="numeric" min="0" data-eti="${i}" value="${e.qty}"></div>`; }).join('')}</div>
-    <div class="small muted mt">Impresora: ${esc(impChicoTxt())} (se cambia en ⚙️ Config).</div>
+    <div style="max-height:46vh;overflow-y:auto">${ETQ.map((e, i) => { const s = stockById(e.sid), m = modeloById(s.modeloId); return `<div class="vt"><span class="cod">D${esc(s.codigo)}</span><span class="grow small">${esc(m ? m.nombre : s.descripcion)}${m && (varTxt(m) || s.talle !== 'U') ? ' · <b>' + esc([varTxt(m), s.talle === 'U' ? '' : s.talle].filter(Boolean).join(' ')) + '</b>' : ''}</span><input class="in-xs" type="number" inputmode="numeric" min="0" data-eti="${i}" value="${e.qty}"></div>`; }).join('')}</div>
+    <div class="row mt"><button class="b sm" data-act="etqCero">0 a todas</button><button class="b sm" data-act="etqStock">Todo el stock</button></div>
+    <div class="small muted mt">Vista previa (${esc(impChicoTxt())}, se cambia en ⚙️ Config):</div>
+    <div style="zoom:1.7;width:fit-content;outline:1px solid #888;margin-top:4px;background:#fff">${ETQ[0] && stockById(ETQ[0].sid) ? etqPrendaHTML(stockById(ETQ[0].sid)) : ''}</div>
     <div class="row mt"><button class="b pri" data-act="etqImprimir">🖨️ Imprimir ${total} etiqueta${total === 1 ? '' : 's'}</button><button class="b gh" data-act="closeModal">Ahora no</button></div>`);
   $('#mbox').dataset.tipo = 'etq';
 }
@@ -2361,13 +2364,13 @@ function balanceMensual(costos) {
 function tile(l, v, cl, s) { return `<div class="tile"><div class="l">${l}</div><div class="v ${cl || ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`; }
 function renderVentas() {
   const costos = mapaCostos();
-  if (!DB.lives.length && !DB.mostrador.length) { $('#v-cont').innerHTML = '<div class="empty">Todavía no hay ventas. Los lives y el mostrador se cargan en Distrito YF Pedidos.</div>'; return; }
+  if (!DB.lives.length && !DB.mostrador.length) { $('#v-cont').innerHTML = '<div class="row mb"><button class="b grow" data-act="emmaResumen">👔 Live de Emma</button></div><div class="empty">Todavía no hay ventas. Los lives y el mostrador se cargan en Distrito YF Pedidos.</div>'; return; }
   const canal = UI.vt.canal === 'live' ? 'live' : 'web';
   const lives = DB.lives.filter(l => esWebG(l) === (canal === 'web')).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   if (!UI.vt.live || !lives.some(l => l.id === UI.vt.live)) UI.vt.live = (lives.find(l => l.id === cfg('liveActualId')) || lives[0] || {}).id;
   const live = lives.find(l => l.id === UI.vt.live);
   const PM = pagosPorPedido();
-  let html = `<div class="row mb" style="gap:6px"><button class="b grow${canal === 'web' ? ' pri' : ''}" data-act="vtCanal" data-c="web">🌐 Ventas web</button><button class="b grow${canal === 'live' ? ' pri' : ''}" data-act="vtCanal" data-c="live">🎥 Lives</button></div>`;
+  let html = `<div class="row mb" style="gap:6px"><button class="b grow${canal === 'web' ? ' pri' : ''}" data-act="vtCanal" data-c="web">🌐 Ventas web</button><button class="b grow${canal === 'live' ? ' pri' : ''}" data-act="vtCanal" data-c="live">🎥 Lives</button><button class="b grow" data-act="emmaResumen">👔 Live de Emma</button></div>`;
   if (!live) html += `<div class="card"><div class="empty">${canal === 'web' ? 'Todavía no hay ventas web.' : 'Todavía no se hizo ningún live. Se crean en Pedidos → Ventas → 🎥 Live.'}</div></div>`;
   if (live && esWebG(live)) {
     const r = resumenLive(live, costos, PM), cuentas = [...r.cuentas].sort((a, b) => b[1] - a[1]);
@@ -2518,6 +2521,26 @@ const ACT = {
   },
   etqVar: d => { const q = Math.max(0, parseInt(($('#eq-' + d.id) || {}).value, 10) || 0); if (!q) return toast('Poné cuántas etiquetas'); ETQ = [{ sid: d.id, qty: q }]; imprimirEtiquetas(ETQ); },
   etqModelo: d => { const items = variantesDe(d.id).filter(s => s.activo !== false && +s.stock > 0).map(s => ({ sid: s.id, qty: +s.stock })); if (!items.length) return toast('No hay stock para etiquetar'); abrirEtiquetas(items); },
+  emmaResumen: async () => {
+    showModal('<h3>👔 Vendido en el live de Emma</h3><p class="small muted">Cargando…</p>');
+    let r;
+    try { r = await NUBE.sb.rpc('emma_resumen'); } catch (e) { r = { error: e }; }
+    if (r.error) return showModal(`<h3>👔 Vendido en el live de Emma</h3><div class="alert pe">No se pudo leer: ${esc(r.error.message || r.error)}</div><div class="row mt"><button class="b gh" data-act="closeModal">Cerrar</button></div>`);
+    const L = r.data || [], medio = { transferencia: 'Transferencia', mercadopago: 'Mercado Pago', efectivo: 'Efectivo', mixto: 'Mixto' };
+    showModal(`<h3>👔 Vendido en el live de Emma</h3>
+      <p class="small muted mb">Prendas de Distrito que se cargaron en pedidos del live de Emma. Lo cobrado es sin el recargo de MP (queda para Emma). Emma se queda el 10 % y pasa el 90 %.</p>
+      <div style="max-height:60vh;overflow-y:auto">${L.length ? L.map(x => { const c = +x.cobrado || 0; return `<div class="card">
+        <div class="card-t">${x.live_fecha ? esc(fechaUY ? fechaUY(x.live_fecha) : x.live_fecha) : 'Sin fecha'}</div>
+        <div class="small">Prendas apartadas: <b>${x.apartadas}</b> (${x.pedidos} pedido${x.pedidos === 1 ? '' : 's'}) · cobradas: <b>${x.cobradas}</b> (${x.pedidos_pagos} pago${x.pedidos_pagos === 1 ? '' : 's'}) · sin cobrar: <b>${Math.max(0, x.apartadas - x.cobradas)}</b></div>
+        <div class="small mt">Cobrado: <b>${fmt(c)}</b> · 10 % Emma: ${fmt(Math.round(c * 0.1))} · <b>a pasar a Distrito: ${fmt(c - Math.round(c * 0.1))}</b></div>
+        ${Object.keys(x.por_medio || {}).length ? `<div class="small muted mt">${Object.entries(x.por_medio).map(([k, v]) => esc(medio[k] || k) + ' ' + fmt(v)).join(' · ')}</div>` : ''}
+        <div class="small mt">${(x.prendas || []).map(p => `<div class="vt"><span class="cod">${esc(p.codigo)}</span><span class="grow">${esc(p.nombre || '')} · <b>${esc(p.talle || '')}</b>${p.qty > 1 ? ' ×' + p.qty : ''}</span><span>${p.pagado ? '✅' : '⏳'}</span></div>`).join('')}</div>
+      </div>`; }).join('') : '<p class="muted">Todavía no hay ventas desde el live de Emma.</p>'}</div>
+      <div class="row mt"><button class="b gh" data-act="closeModal">Cerrar</button></div>`);
+  },
+  etqCero: () => { ETQ.forEach(e => { e.qty = 0; }); pintarEtiquetas(); },
+  etqStock: () => { ETQ.forEach(e => { const s = stockById(e.sid); e.qty = Math.max(0, +(s && s.stock) || 0); }); pintarEtiquetas(); },
+  etqTodo: () => { const items = stockActivo().filter(s => +s.stock > 0).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo))).map(s => ({ sid: s.id, qty: +s.stock })); if (!items.length) return toast('No hay stock para etiquetar'); abrirEtiquetas(items); },
   etqImprimir: () => { $$('[data-eti]').forEach(i => { const e = ETQ[+i.dataset.eti]; if (e) e.qty = Math.max(0, parseInt(i.value, 10) || 0); }); imprimirEtiquetas(ETQ); },
   etqProbar: () => {
     const s = DB.stock.find(x => x.activo !== false && x.modeloId && x.talle !== 'U') || DB.stock.find(x => x.activo !== false && x.modeloId);
