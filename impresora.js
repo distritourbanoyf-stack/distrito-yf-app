@@ -72,9 +72,10 @@ const codEtiqueta = c => 'D' + String(c || '');
 .pch{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;display:flex;flex-direction:column;padding:1mm 1.4mm;overflow:hidden;page-break-after:always;break-after:page;line-height:1}
 .pch:last-child{page-break-after:auto;break-after:auto}
 .pch .r1,/* r2 */.pch .r2{display:flex;align-items:center;justify-content:space-between;gap:1mm;flex-shrink:0}
-.pch .mk{font-weight:900;letter-spacing:.35mm}
+.pch .mk{font-weight:900;letter-spacing:.35mm;white-space:nowrap}
 .pch .ta{font-weight:900;border:.45mm solid #000;border-radius:1mm;padding:.2mm 1mm;flex-shrink:0;white-space:nowrap}
-.pch .nm{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pch .nm{flex:1;min-width:0;font-weight:900;white-space:nowrap;overflow:hidden}
+.pch .nm.n2{white-space:normal;line-height:1.05}
 .pch .pr{font-weight:900;flex-shrink:0;white-space:nowrap}
 .pch .r3{flex:1;min-height:0;display:flex;align-items:stretch;gap:0;margin-top:.6mm}
 .pch .qr{flex-shrink:0;box-sizing:border-box;background:#fff}
@@ -86,26 +87,57 @@ const codEtiqueta = c => 'D' + String(c || '');
 `;
   document.head.appendChild(st);
 })();
-/** p: { codigo, talle, precio, nombre, variante } → HTML de una etiqueta, del tamaño del rollo de este equipo. */
+/** Ancho en mm de un texto en Arial (bold si b) a "pt" puntos, con letter-spacing ls (mm por letra). */
+const _impCtx = (() => { try { return document.createElement('canvas').getContext('2d'); } catch (e) { return null; } })();
+function anchoMM(txt, pt, b, ls) {
+  const t = String(txt || ''); if (!t) return 0;
+  let px;
+  if (_impCtx) { _impCtx.font = `${b ? 900 : 400} ${pt}pt Arial, Helvetica, sans-serif`; px = _impCtx.measureText(t).width; }
+  else px = t.length * pt * 1.333 * 0.62;
+  return px * 25.4 / 96 + t.length * (ls || 0);
+}
+/** El tamaño (pt) más grande, entre min y max, con el que txt entra en mm. */
+function ptQueEntra(txt, mm, max, min, b, ls) {
+  let p = max;
+  while (p > min && anchoMM(txt, p, b, ls) > mm) p -= 0.25;
+  return Math.max(min, p);
+}
+/** p: { codigo, talle, precio, nombre, variante } → HTML de una etiqueta, del tamaño del rollo de este equipo.
+    Todos los textos se achican solos para que entren enteros (nombre, variante + talle, precio, código). */
 function etqPrendaChicaHTML(p, c) {
   c = c || impresora();
   const w = c.chicoA4 ? 50 : c.chicoW, h = c.chicoA4 ? 30 : c.chicoH;
-  const k = Math.min(w / 50, h / 30), pt = n => (n * k).toFixed(1) + 'pt';
+  const k = Math.min(w / 50, h / 30);
+  const ancho = w - 2.8 - 0.4;   // padding 1,4 mm por lado + margen de seguridad
   const t = String(p.talle || 'U'), u = t === 'U', vr = String(p.variante || '').trim().toUpperCase();
   const tag = vr ? vr + (u ? '' : ' ' + t) : (u ? 'ÚNICO' : t);
   const cod = p.codigo ? codEtiqueta(p.codigo) : '';
-  const conBarras = false;   // 13/12: solo QR (Yoan). El Code 128 queda en code128SVG por si se vuelve a usar
-  const r3h = h - 2 - 10 * k;                       // alto que queda para QR / barras (mm)
-  const qrLado = Math.max(8, Math.min(conBarras ? 12 * k : 20 * k, r3h - 1));
-  const qrPad = conBarras ? 1.5 : 1;   // + el margen propio del QR
-  const tagPt = Math.min(15, Math.max(8, 15 - Math.max(0, tag.length - 3) * 1.6)) * k;
   const nom = String(p.nombre || '').trim().toUpperCase();
+  const precio = +p.precio ? fmt(p.precio) : '';
+  // Fila 1: DISTRITO YF + caja del talle (texto + 2 mm de padding + borde)
+  const mk = 'DISTRITO YF', mkLs = 0.35 * k, caja = 3.8;
+  let tagPt = ptQueEntra(tag, ancho * 0.7 - caja, 15 * k, 5, true);
+  let mkPt = ptQueEntra(mk, ancho - 1 - (anchoMM(tag, tagPt, true) + caja), 7 * k, 4, true, mkLs);
+  // Fila 2: nombre + precio
+  const prPt = ptQueEntra(precio, ancho * 0.45, 13 * k, 7, true);
+  const libre = ancho - 1 - anchoMM(precio, prPt, true);
+  let nomPt = ptQueEntra(nom, libre, 8 * k, 5, true), dos = false;
+  if (nom && anchoMM(nom, nomPt, true) > libre && nom.includes(' ')) {   // no entra ni chiquito: en dos renglones
+    const pal = nom.split(' '); let mejor = null;
+    for (let x = 1; x < pal.length; x++) { const a = pal.slice(0, x).join(' '), b = pal.slice(x).join(' '); const lar = Math.max(anchoMM(a, 1, true), anchoMM(b, 1, true)); if (!mejor || lar < mejor.lar) mejor = { lar, a, b }; }
+    nomPt = Math.max(4, Math.min(7 * k, libre / mejor.lar)); dos = true;
+  }
+  const filas = (tagPt + 0.8) * 0.3528 + 1 + (dos ? 2.1 : 1.1) * nomPt * 0.3528 + 0.6;   // mm que ocupan las dos filas de arriba
+  const r3h = h - 2 - filas;
+  const qrLado = Math.max(7, Math.min(20 * k, r3h - 1));
+  const qrPad = 1;
+  const codPt = ptQueEntra(cod, ancho - (qrLado + 2 * qrPad) - 2, 15 * k, 6, true, 0.3);
   return `<div class="pch" style="width:${w}mm;height:${h}mm">
-    <div class="r1"><span class="mk" style="font-size:${pt(7)}">DISTRITO YF</span><span class="ta" style="font-size:${tagPt.toFixed(1)}pt">${esc(tag)}</span></div>
-    <div class="r2" style="margin-top:.5mm"><span class="nm" style="font-size:${pt(7.5)}">${esc(nom)}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
+    <div class="r1"><span class="mk" style="font-size:${mkPt.toFixed(2)}pt">${mk}</span><span class="ta" style="font-size:${tagPt.toFixed(2)}pt">${esc(tag)}</span></div>
+    <div class="r2" style="margin-top:.5mm"><span class="nm${dos ? ' n2' : ''}" style="font-size:${nomPt.toFixed(2)}pt">${esc(nom)}</span><span class="pr" style="font-size:${prPt.toFixed(2)}pt">${precio}</span></div>
     <div class="r3">
-      <div class="qr" style="width:${(qrLado + 2 * qrPad).toFixed(1)}mm;padding:${qrPad.toFixed(1)}mm">${cod ? qrSVG(cod) : ''}</div>
-      <div class="bcw" style="padding:0 ${conBarras ? 0.5 : 1}mm">${conBarras && cod ? `<div class="bc">${code128SVG(cod)}</div>` : ''}<div class="cd" style="font-size:${pt(conBarras ? 9 : 15)}">${esc(cod)}</div></div>
+      <div class="qr" style="width:${(qrLado + 2 * qrPad).toFixed(1)}mm;padding:${qrPad}mm">${cod ? qrSVG(cod) : ''}</div>
+      <div class="bcw" style="padding:0 1mm"><div class="cd" style="font-size:${codPt.toFixed(2)}pt">${esc(cod)}</div></div>
     </div>
   </div>`;
 }
