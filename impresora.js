@@ -65,8 +65,7 @@ const codEtiqueta = c => 'D' + String(c || '');
 
 /* ── Etiqueta chica de prenda (13/12) ──
    Arriba: DISTRITO YF + talle grande. Medio: nombre (1 renglón) + precio grande.
-   Abajo: QR (cámara del celular) y Code 128 (lector USB), los dos con D0007, y D0007 en texto.
-   En rollos chicos (menos de 45 × 25 mm) va solo el QR. */
+   Abajo: QR con D0007 (cámara del celular o lector que lea QR) y D0007 en texto grande. */
 (() => {
   const st = document.createElement('style');
   st.textContent = `
@@ -95,9 +94,9 @@ function etqPrendaChicaHTML(p, c) {
   const t = String(p.talle || 'U'), u = t === 'U', vr = String(p.variante || '').trim().toUpperCase();
   const tag = vr ? vr + (u ? '' : ' ' + t) : (u ? 'ÚNICO' : t);
   const cod = p.codigo ? codEtiqueta(p.codigo) : '';
-  const conBarras = w >= 45 && h >= 25;
+  const conBarras = false;   // 13/12: solo QR (Yoan). El Code 128 queda en code128SVG por si se vuelve a usar
   const r3h = h - 2 - 10 * k;                       // alto que queda para QR / barras (mm)
-  const qrLado = Math.max(8, Math.min(conBarras ? 12 * k : 18, r3h - 2));
+  const qrLado = Math.max(8, Math.min(conBarras ? 12 * k : 20 * k, r3h - 1));
   const qrPad = conBarras ? 1.5 : 1;   // + el margen propio del QR
   const tagPt = Math.min(15, Math.max(8, 15 - Math.max(0, tag.length - 3) * 1.6)) * k;
   const nom = String(p.nombre || '').trim().toUpperCase();
@@ -106,7 +105,7 @@ function etqPrendaChicaHTML(p, c) {
     <div class="r2" style="margin-top:.5mm"><span class="nm" style="font-size:${pt(7.5)}">${esc(nom)}</span><span class="pr" style="font-size:${pt(13)}">${+p.precio ? fmt(p.precio) : ''}</span></div>
     <div class="r3">
       <div class="qr" style="width:${(qrLado + 2 * qrPad).toFixed(1)}mm;padding:${qrPad.toFixed(1)}mm">${cod ? qrSVG(cod) : ''}</div>
-      <div class="bcw" style="padding:0 ${conBarras ? 0.5 : 1}mm">${conBarras && cod ? `<div class="bc">${code128SVG(cod)}</div>` : ''}<div class="cd" style="font-size:${pt(conBarras ? 9 : 12)}">${esc(cod)}</div></div>
+      <div class="bcw" style="padding:0 ${conBarras ? 0.5 : 1}mm">${conBarras && cod ? `<div class="bc">${code128SVG(cod)}</div>` : ''}<div class="cd" style="font-size:${pt(conBarras ? 9 : 15)}">${esc(cod)}</div></div>
     </div>
   </div>`;
 }
