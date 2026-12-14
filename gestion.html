@@ -2542,12 +2542,16 @@ const ACT = {
     try { r = await NUBE.sb.rpc('emma_resumen'); } catch (e) { r = { error: e }; }
     if (r.error) return showModal(`<h3>👔 Vendido en el live de Emma</h3><div class="alert pe">No se pudo leer: ${esc(r.error.message || r.error)}</div><div class="row mt"><button class="b gh" data-act="closeModal">Cerrar</button></div>`);
     const L = r.data || [], medio = { transferencia: 'Transferencia', mercadopago: 'Mercado Pago', efectivo: 'Efectivo', mixto: 'Mixto' };
+    // Lo que falta cobrar: prendas apartadas de pedidos sin pago, al precio de venta de Distrito (14/12)
+    const precioCod = c => { const k = String(c || '').replace(/^D/i, ''), s = DB.stock.find(x => String(x.codigo) === k); if (!s) return 0; const m = s.modeloId && (DB.modelos || []).find(x => x.id === s.modeloId); return num(s.precioVenta) || (m ? num(m.precioVenta) : 0); };
+    const faltaCobrar = x => (x.prendas || []).filter(p => !p.pagado).reduce((n, p) => n + (+p.qty || 0) * precioCod(p.codigo), 0);
     showModal(`<h3>👔 Vendido en el live de Emma</h3>
       <p class="small muted mb">Prendas de Distrito que se cargaron en pedidos del live de Emma. Lo cobrado es sin el recargo de MP (queda para Emma). Emma se queda el 10 % y pasa el 90 %.</p>
       <div style="max-height:60vh;overflow-y:auto">${L.length ? L.map(x => { const c = +x.cobrado || 0; return `<div class="card">
         <div class="card-t">${x.live_fecha ? esc(fechaUY ? fechaUY(x.live_fecha) : x.live_fecha) : 'Sin fecha'}</div>
         <div class="small">Prendas apartadas: <b>${x.apartadas}</b> (${x.pedidos} pedido${x.pedidos === 1 ? '' : 's'}) · cobradas: <b>${x.cobradas}</b> (${x.pedidos_pagos} pago${x.pedidos_pagos === 1 ? '' : 's'}) · sin cobrar: <b>${Math.max(0, x.apartadas - x.cobradas)}</b></div>
-        <div class="small mt">Cobrado: <b>${fmt(c)}</b> · 10 % Emma: ${fmt(Math.round(c * 0.1))} · <b>a pasar a Distrito: ${fmt(c - Math.round(c * 0.1))}</b></div>
+        <div class="small mt">Cobrado: <b>${fmt(c)}</b> · falta cobrar: <b>${fmt(faltaCobrar(x))}</b> <span class="muted">(a precio de lista)</span></div>
+        <div class="small">10 % Emma: ${fmt(Math.round(c * 0.1))} · <b>a pasar a Distrito: ${fmt(c - Math.round(c * 0.1))}</b></div>
         ${Object.keys(x.por_medio || {}).length ? `<div class="small muted mt">${Object.entries(x.por_medio).map(([k, v]) => esc(medio[k] || k) + ' ' + fmt(v)).join(' · ')}</div>` : ''}
         <div class="small mt">${(x.prendas || []).map(p => `<div class="vt"><span class="cod">${esc(p.codigo)}</span><span class="grow">${esc(p.nombre || '')} · <b>${esc(p.talle || '')}</b>${p.qty > 1 ? ' ×' + p.qty : ''}</span><span>${p.pagado ? '✅' : '⏳'}</span></div>`).join('')}</div>
       </div>`; }).join('') : '<p class="muted">Todavía no hay ventas desde el live de Emma.</p>'}</div>
